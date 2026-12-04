@@ -1,13 +1,3 @@
-'use client';
-import { useRouter } from 'next/navigation';
-import { PageContainer } from '@/components/layout/PageContainer';
-import { PageHeader } from '@/components/layout/PageHeader';
-import { ProductForm, type ProductFormValues } from '@/features/products/ProductForm';
-import { useToast } from '@/components/ui/Toast';
-import { api } from '@/lib/api';
-
-export default function NewProductPage() {
-  const router = useRouter(); const { success, error } = useToast();
-  const onSubmit = async (v: ProductFormValues) => { try { await api.post('/products', v); success('Produto criado!'); router.push('/products'); } catch (e) { error(e instanceof Error ? e.message : 'Erro ao salvar'); } };
-  return <PageContainer><PageHeader title="Novo produto" breadcrumbs={[{ label: 'Produtos', href: '/products' }, { label: 'Novo' }]} /><ProductForm onSubmit={onSubmit} /></PageContainer>;
-}
+'use client'; import { useRouter } from 'next/navigation'; import { useForm } from 'react-hook-form'; import { zodResolver } from '@hookform/resolvers/zod'; import { z } from 'zod'; import { PageContainer } from '@/components/layout/PageContainer'; import { PageHeader } from '@/components/layout/PageHeader'; import { Card } from '@/components/ui/Card'; import { Input } from '@/components/ui/Input'; import { Button } from '@/components/ui/Button'; import { useToast } from '@/components/ui/Toast'; import { api } from '@/lib/api';
+const schema=z.object({name:z.string().min(1,'Informe o nome'),salePrice:z.coerce.number().min(0),costPrice:z.coerce.number().min(0).optional(),sku:z.string().optional()});
+export default function NewProductPage(){const router=useRouter();const{success,error}=useToast();const{register,handleSubmit,formState:{errors,isSubmitting}}=useForm<z.infer<typeof schema>>({resolver:zodResolver(schema)});const onSubmit=async(v:z.infer<typeof schema>)=>{try{await api.post('/products',v);success('Produto criado!');router.push('/products');}catch(e){error(e instanceof Error?e.message:'Erro');}};return <PageContainer><PageHeader title="Novo produto" breadcrumbs={[{label:'Produtos',href:'/products'},{label:'Novo'}]}/><form onSubmit={handleSubmit(onSubmit)}><Card><div className="grid gap-3 sm:grid-cols-2"><Input label="Nome" {...register('name')} error={errors.name?.message}/><Input label="Preço de venda (R$)" type="number" step="0.01" {...register('salePrice')} error={errors.salePrice?.message}/><Input label="Custo (R$)" type="number" step="0.01" {...register('costPrice')}/><Input label="SKU" {...register('sku')}/></div><div className="mt-4"><Button type="submit" loading={isSubmitting}>Salvar produto</Button></div></Card></form></PageContainer>;}

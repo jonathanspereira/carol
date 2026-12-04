@@ -1,0 +1,2 @@
+import { HalfAndHalfPricingService } from '../half-and-half-pricing.service';
+describe('HalfAndHalf',()=>{const s=new HalfAndHalfPricingService();it('price=(A+B)/2',()=>{const r=s.calculate({flavorA:{productId:'a',sellingPrice:'30',productionCost:'10'},flavorB:{productId:'b',sellingPrice:'40',productionCost:'14'}});expect(r.sellingPrice.toFixed(2)).toBe('35.00');expect(r.productionCost.toFixed(2)).toBe('12.00');});});

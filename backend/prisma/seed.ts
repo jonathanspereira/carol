@@ -6,7 +6,7 @@ import { PERMISSIONS, ROLES, ROLE_PERMISSIONS, RoleSlug } from '../src/common/co
 const prisma = new PrismaClient();
 
 async function main(): Promise<void> {
-  const passwordHash = await argon2.hash('Admin@123456', { type: argon2.argon2id });
+  const passwordHash = await argon2.hash('Admin@123456' + (process.env.PASSWORD_PEPPER ?? ''), { type: argon2.argon2id });
 
   // permissions
   for (const key of PERMISSIONS) await prisma.permission.upsert({ where: { key }, update: {}, create: { key } });

@@ -1,0 +1,13 @@
+import Decimal from 'decimal.js';
+export type MoneyInput = string | number | Decimal | null | undefined;
+export declare const ZERO: Decimal;
+export declare function toDecimal(v: MoneyInput): Decimal;
+export declare function round(v: MoneyInput, p?: number): Decimal;
+export declare function money(v: MoneyInput): Decimal;
+export declare function add(...vs: MoneyInput[]): Decimal;
+export declare function sub(a: MoneyInput, b: MoneyInput): Decimal;
+export declare function mul(a: MoneyInput, b: MoneyInput): Decimal;
+export declare function div(a: MoneyInput, b: MoneyInput): Decimal;
+export declare function toMoneyString(v: MoneyInput): string;
+export declare function percentage(amount: MoneyInput, pct: MoneyInput): Decimal;
+export { Decimal };

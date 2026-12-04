@@ -1,71 +1,41 @@
 version: '3.9'
-
 services:
   db:
     image: postgres:16-alpine
     container_name: carol_db
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-carol}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-carol}
-      POSTGRES_DB: ${POSTGRES_DB:-carol}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
-    volumes:
-      - carol_pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-carol} -d ${POSTGRES_DB:-carol}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
+    environment: { POSTGRES_USER: "${POSTGRES_USER:-carol}", POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-carol}", POSTGRES_DB: "${POSTGRES_DB:-carol}" }
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
+    volumes: [carol_pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER:-carol} -d ${POSTGRES_DB:-carol}"], interval: 10s, timeout: 5s, retries: 5 }
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    build: { context: ./backend, dockerfile: Dockerfile }
     container_name: carol_backend
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
+    depends_on: { db: { condition: service_healthy } }
     environment:
       NODE_ENV: production
       PORT: 3001
       DATABASE_URL: "postgresql://${POSTGRES_USER:-carol}:${POSTGRES_PASSWORD:-carol}@db:5432/${POSTGRES_DB:-carol}?schema=public"
       DIRECT_URL: "postgresql://${POSTGRES_USER:-carol}:${POSTGRES_PASSWORD:-carol}@db:5432/${POSTGRES_DB:-carol}?schema=public"
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-secret}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh-secret}
-      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
-      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      THROTTLE_TTL_MS: ${THROTTLE_TTL_MS:-60000}
-      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-120}
-    ports:
-      - "3001:3001"
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/api/v1/health || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
+      JWT_ACCESS_SECRET: "${JWT_ACCESS_SECRET:-change-me-access-secret}"
+      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-change-me-refresh-secret}"
+      JWT_ACCESS_EXPIRES_IN: "${JWT_ACCESS_EXPIRES_IN:-15m}"
+      JWT_REFRESH_EXPIRES_IN: "${JWT_REFRESH_EXPIRES_IN:-7d}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:3000}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      THROTTLE_TTL_MS: "${THROTTLE_TTL_MS:-60000}"
+      THROTTLE_LIMIT: "${THROTTLE_LIMIT:-120}"
+    ports: ["3001:3001"]
+    healthcheck: { test: ["CMD-SHELL","wget -qO- http://localhost:3001/api/v1/health || exit 1"], interval: 30s, timeout: 5s, retries: 3 }
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:3001/api/v1}
+    build: { context: ./frontend, dockerfile: Dockerfile, args: { NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:-http://localhost:3001/api/v1}" } }
     container_name: carol_frontend
     restart: unless-stopped
-    depends_on:
-      backend:
-        condition: service_started
+    depends_on: { backend: { condition: service_started } }
     environment:
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:3001/api/v1}
+      NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:-http://localhost:3001/api/v1}"
       NEXT_PUBLIC_APP_NAME: CAROL
       NEXT_PUBLIC_DEFAULT_TIMEZONE: America/Recife
-    ports:
-      - "3000:3000"
-
-volumes:
-  carol_pgdata:
+    ports: ["3000:3000"]
+volumes: { carol_pgdata: {} }
