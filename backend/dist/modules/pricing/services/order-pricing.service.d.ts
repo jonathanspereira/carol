@@ -1,8 +1,10 @@
 import { Decimal } from '../../../common/utils/money';
+export type DiscountType = 'VALUE' | 'PERCENT';
 export interface PricingLineInput {
     unitPrice: string | number | Decimal;
     quantity: string | number | Decimal;
     discount?: string | number | Decimal;
+    discountType?: DiscountType;
     additions?: string | number | Decimal;
 }
 export interface LineTotal {

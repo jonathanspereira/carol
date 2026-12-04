@@ -10,8 +10,22 @@ exports.OrderPricingService = void 0;
 const common_1 = require("@nestjs/common");
 const money_1 = require("../../../common/utils/money");
 let OrderPricingService = class OrderPricingService {
-    computeLineTotal(input) { const gross = (0, money_1.money)((0, money_1.toDecimal)(input.unitPrice).times((0, money_1.toDecimal)(input.quantity))); const discount = (0, money_1.toDecimal)(input.discount ?? 0); const additions = (0, money_1.toDecimal)(input.additions ?? 0); let lineTotal = (0, money_1.money)(gross.minus(discount).plus(additions)); if (lineTotal.isNegative())
-        lineTotal = (0, money_1.money)(0); return { lineTotal, gross, discount, additions }; }
+    computeLineTotal(input) {
+        const gross = (0, money_1.money)((0, money_1.toDecimal)(input.unitPrice).times((0, money_1.toDecimal)(input.quantity)));
+        const rawDiscount = (0, money_1.toDecimal)(input.discount ?? 0);
+        let discount = rawDiscount;
+        if (input.discountType === 'PERCENT')
+            discount = (0, money_1.money)(gross.times(rawDiscount.div(100)));
+        else
+            discount = (0, money_1.money)(rawDiscount);
+        if (discount.gt(gross))
+            discount = gross;
+        const additions = (0, money_1.toDecimal)(input.additions ?? 0);
+        let lineTotal = (0, money_1.money)(gross.minus(discount).plus(additions));
+        if (lineTotal.isNegative())
+            lineTotal = (0, money_1.money)(0);
+        return { lineTotal, gross, discount, additions };
+    }
     computeOrderTotals(lines, opts = {}) { let subtotal = new money_1.Decimal(0); let ld = new money_1.Decimal(0); let at = new money_1.Decimal(0); for (const l of lines) {
         const r = this.computeLineTotal(l);
         subtotal = subtotal.plus(r.gross);

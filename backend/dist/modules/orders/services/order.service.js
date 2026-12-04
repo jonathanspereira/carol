@@ -42,7 +42,7 @@ let OrderService = class OrderService {
         let costTotal = new money_1.Decimal(0);
         for (const item of dto.items) {
             const priced = await this.priceItem(companyId, item);
-            const totals = this.pricing.computeLineTotal({ unitPrice: priced.unitPrice, quantity: item.quantity, discount: item.discount ?? 0, additions: priced.additions.plus(item.additions ?? 0) });
+            const totals = this.pricing.computeLineTotal({ unitPrice: priced.unitPrice, quantity: item.quantity, discount: item.discount ?? 0, discountType: item.discountType ?? 'VALUE', additions: priced.additions.plus(item.additions ?? 0) });
             const unitCost = priced.unitCost;
             costTotal = costTotal.plus(unitCost.times((0, money_1.toDecimal)(item.quantity)));
             pricingLines.push({ unitPrice: priced.unitPrice, quantity: (0, money_1.toDecimal)(item.quantity), discount: totals.discount, additions: totals.additions });

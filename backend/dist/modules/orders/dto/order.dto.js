@@ -22,6 +22,11 @@ __decorate([
 ], OrderItemDto.prototype, "productId", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(['VALUE', 'PERCENT']),
+    __metadata("design:type", String)
+], OrderItemDto.prototype, "discountType", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], OrderItemDto.prototype, "variationId", void 0);

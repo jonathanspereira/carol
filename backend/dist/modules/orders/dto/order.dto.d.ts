@@ -1,5 +1,6 @@
 export declare class OrderItemDto {
     productId?: string;
+    discountType?: 'VALUE' | 'PERCENT';
     variationId?: string;
     name?: string;
     quantity: number;

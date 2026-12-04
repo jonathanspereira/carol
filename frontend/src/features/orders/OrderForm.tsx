@@ -1,2 +1,58 @@
-'use client'; import { useState } from 'react'; import { Button } from '@/components/ui/Button'; import { Input } from '@/components/ui/Input'; import { Select } from '@/components/ui/Select'; import { Card } from '@/components/ui/Card'; import { OrderSummary } from './components/OrderSummary';
-export function OrderForm({onSubmit,submitting}:{onSubmit:(d:Record<string,unknown>)=>void;submitting?:boolean}){const[orderType,setOrderType]=useState<'PICKUP'|'DELIVERY'>('PICKUP');const[deliveryFee,setDeliveryFee]=useState(0);const[orderDiscount,setOrderDiscount]=useState(0);const[notes,setNotes]=useState('');const[productId,setProductId]=useState('');const[quantity,setQuantity]=useState(1);return <div className="grid gap-4 lg:grid-cols-3"><div className="space-y-4 lg:col-span-2"><Card title="Tipo"><Select label="Tipo" value={orderType} onChange={(e)=>setOrderType(e.target.value as 'PICKUP'|'DELIVERY')} options={[{value:'PICKUP',label:'Retirada'},{value:'DELIVERY',label:'Entrega'}]}/></Card><Card title="Item"><div className="grid gap-2 sm:grid-cols-[1fr_100px]"><Input label="ID do produto" value={productId} onChange={(e)=>setProductId(e.target.value)}/><Input label="Qtd" type="number" min={1} value={quantity} onChange={(e)=>setQuantity(Number(e.target.value))}/></div></Card><Card title="Valores"><div className="grid gap-3 sm:grid-cols-2"><Input label="Taxa de entrega (R$)" type="number" step="0.01" value={deliveryFee} onChange={(e)=>setDeliveryFee(Number(e.target.value))}/><Input label="Desconto no pedido (R$)" type="number" step="0.01" value={orderDiscount} onChange={(e)=>setOrderDiscount(Number(e.target.value))}/><div className="sm:col-span-2"><Input label="Observações" value={notes} onChange={(e)=>setNotes(e.target.value)}/></div></div></Card></div><div className="space-y-4"><OrderSummary totals={{subtotal:0,discountTotal:orderDiscount,deliveryFee,total:orderDiscount?-orderDiscount+deliveryFee:deliveryFee}}/><Button type="button" className="w-full" loading={submitting} onClick={()=>onSubmit({orderType,deliveryFee,orderDiscount,notes,items:productId?[{productId,quantity}]:[],status:'PENDING'})}>Criar pedido</Button></div></div>;}
+'use client';
+import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Card } from '@/components/ui/Card';
+import { OrderItemsList } from './components/OrderItemsList';
+import type { OrderItemDraft } from './components/OrderItemEditor';
+import { OrderSummary } from './components/OrderSummary';
+import { CustomerSelector } from './components/CustomerSelector';
+
+function lineTotal(it: OrderItemDraft): number {
+  const price = Number(it.salePrice ?? 0);
+  const gross = price * (it.quantity || 0);
+  const d = it.discount || 0;
+  const disc = it.discountType === 'PERCENT' ? (gross * d) / 100 : d;
+  return Math.max(0, gross - Math.min(disc, gross));
+}
+
+export function OrderForm({ onSubmit, submitting, onCancel }: { onSubmit: (d: Record<string, unknown>) => void; submitting?: boolean; onCancel?: () => void }) {
+  const [orderType, setOrderType] = useState<'PICKUP' | 'DELIVERY'>('PICKUP');
+  const [customerId, setCustomerId] = useState('');
+  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [notes, setNotes] = useState('');
+  const [items, setItems] = useState<OrderItemDraft[]>([{ productId: '', quantity: 1, discount: 0, discountType: 'VALUE' }]);
+
+  const valid = items.filter((i) => i.productId);
+  const subtotal = valid.reduce((a, i) => a + Number(i.salePrice ?? 0) * (i.quantity || 0), 0);
+  const discountTotal = valid.reduce((a, i) => a + (Number(i.salePrice ?? 0) * (i.quantity || 0) - lineTotal(i)), 0);
+  const total = valid.reduce((a, i) => a + lineTotal(i), 0) + deliveryFee; // preview; server recalculates
+
+  const submit = () => onSubmit({
+    customerId: customerId || undefined, orderType, deliveryFee, notes,
+    items: valid.map((i) => ({ productId: i.productId, quantity: i.quantity, discount: i.discount, discountType: i.discountType })),
+    status: 'PENDING',
+  });
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <div className="space-y-4 lg:col-span-2">
+        <Card title="Cliente e tipo"><div className="grid gap-3 sm:grid-cols-2"><CustomerSelector value={customerId} onChange={setCustomerId} /><Select label="Tipo" value={orderType} onChange={(e) => setOrderType(e.target.value as 'PICKUP' | 'DELIVERY')} options={[{ value: 'PICKUP', label: 'Retirada' }, { value: 'DELIVERY', label: 'Entrega' }]} /></div></Card>
+        <Card title="Itens"><OrderItemsList items={items} onChange={setItems} /></Card>
+        <Card title="Valores"><div className="grid gap-3 sm:grid-cols-2">
+          <Input label="Taxa de entrega (R$)" type="number" step="0.01" value={deliveryFee} onChange={(e) => setDeliveryFee(Number(e.target.value))} />
+          <div className="sm:col-span-2"><Input label="Observações" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+        </div></Card>
+      </div>
+      <div className="space-y-4">
+        <OrderSummary totals={{ subtotal, discountTotal, deliveryFee, total }} />
+        <p className="text-xs text-ink-muted">Totais são uma prévia; o backend recalcula e valida.</p>
+        <div className="flex gap-2">
+          {onCancel && <Button type="button" variant="outline" className="flex-1" onClick={onCancel} disabled={submitting}>Cancelar</Button>}
+          <Button type="button" className="flex-1" loading={submitting} disabled={!valid.length} onClick={submit}>Criar pedido</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
