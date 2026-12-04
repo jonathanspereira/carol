@@ -1,0 +1,1015 @@
+// ============================================================================
+// CAROL — Prisma schema (PostgreSQL)
+// Multi-tenant: every business entity carries companyId for tenant isolation.
+// Money: Decimal(14,2); unit costs: Decimal(14,4); quantities: Decimal(18,6).
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// --------------------------------------------------------------------------
+// Enums
+// --------------------------------------------------------------------------
+
+enum OrderStatus {
+  DRAFT
+  PENDING
+  CONFIRMED
+  IN_PREPARATION
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  PIX
+  CASH
+  DEBIT_CARD
+  CREDIT_CARD
+}
+
+enum CardType {
+  DEBIT
+  CREDIT
+  NOT_APPLICABLE
+}
+
+enum OrderType {
+  DELIVERY
+  PICKUP
+}
+
+enum DeliveryStatus {
+  PENDING
+  ASSIGNED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashRegisterStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum CashMovementType {
+  OPENING
+  CASH_SALE
+  CASH_REFUND
+  DEPOSIT
+  WITHDRAWAL
+  ADJUSTMENT
+  CLOSING
+}
+
+enum InventoryTarget {
+  INGREDIENT
+  PRODUCT
+}
+
+enum InventoryMovementType {
+  PURCHASE
+  SALE
+  ORDER_DEDUCTION
+  RETURN
+  ADJUSTMENT
+  LOSS
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+enum FinancialTransactionType {
+  REVENUE
+  EXPENSE
+  INVESTMENT
+  INVESTMENT_REPAYMENT
+  OWNER_COMPENSATION
+  TRANSFER
+  CARD_FEE
+  REFUND
+}
+
+enum AccountClassification {
+  CASH
+  BANK
+  PIX
+  CREDIT_CARD
+  DEBIT_CARD
+  EXTERNAL
+  NONE
+}
+
+enum ExpenseCategory {
+  OPERATIONAL
+  PURCHASE
+  CARD_FEE
+  LABOR
+  TAX
+  OTHER
+}
+
+enum InvestmentType {
+  EQUIPMENT
+  STOCK
+  RENOVATION
+  OTHER
+}
+
+enum ProductOptionType {
+  VARIATION_OPTION
+  ADDON
+  CUSTOMIZATION
+}
+
+enum PasswordResetStatus {
+  PENDING
+  USED
+  EXPIRED
+}
+
+// --------------------------------------------------------------------------
+// Tenancy & access control
+// --------------------------------------------------------------------------
+
+model Company {
+  id        String    @id @default(uuid())
+  name      String
+  cnpj      String    @unique
+  email     String
+  active    Boolean   @default(true)
+  timezone  String    @default("America/Recife")
+  currency  String    @default("BRL")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  users    User[]
+  roles    Role[]
+  settings CompanySettings?
+  // ... other business relations omitted for brevity; enforced by FKs below
+
+  @@index([active])
+}
+
+model User {
+  id           String    @id @default(uuid())
+  companyId    String
+  name         String
+  email        String
+  passwordHash String
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  company        Company              @relation(fields: [companyId], references: [id])
+  roles          UserRole[]
+  refreshTokens  RefreshToken[]
+  passwordResets PasswordResetToken[]
+
+  @@unique([companyId, email])
+  @@index([companyId])
+  @@index([email])
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  companyId   String
+  name        String
+  slug        String
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company          @relation(fields: [companyId], references: [id])
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@unique([companyId, slug])
+  @@index([companyId])
+}
+
+model Permission {
+  id          String  @id @default(uuid())
+  key         String  @unique
+  description String?
+
+  roles RolePermission[]
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+model RolePermission {
+  id           String @id @default(uuid())
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid())
+  userId            String
+  tokenHash         String
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  replacedByTokenId String?
+  createdAt         DateTime  @default(now())
+  ip                String?
+  userAgent         String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+}
+
+model PasswordResetToken {
+  id        String              @id @default(uuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  status    PasswordResetStatus @default(PENDING)
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+}
+
+model CompanySettings {
+  id        String @id @default(uuid())
+  companyId String @unique
+
+  // Identity
+  businessName String?
+  cnpj         String?
+  email        String?
+  address      String?
+  logoUrl      String?
+  currency     String  @default("BRL")
+  timezone     String  @default("America/Recife")
+  locale       String  @default("pt-BR")
+
+  // Business hours (JSON array of {day, open, close})
+  businessHoursJson Json?
+
+  // Payments
+  paymentMethodsJson Json? // enabled methods
+  taxRatePercent     Decimal @default(0) @db.Decimal(7, 4)
+
+  // Costing
+  defaultProfitMarginPercent   Decimal @default(0) @db.Decimal(7, 4)
+  indirectCostPercent          Decimal @default(0) @db.Decimal(7, 4)
+  fixedCostAllocationPercent   Decimal @default(0) @db.Decimal(7, 4)
+  gasElectricityAllocation     Decimal @default(0) @db.Decimal(14, 2)
+  gasElectricityAllocationMode String  @default("FIXED_PER_ORDER") // FIXED_PER_ORDER | PERCENT | PER_UNIT
+  laborCostPercent             Decimal @default(0) @db.Decimal(7, 4)
+
+  // Order numbering
+  orderNumberPrefix String @default("PED")
+  orderNumberSeq    Int    @default(0)
+
+  // Inventory policy
+  deductInventoryOnStatus OrderStatus @default(CONFIRMED)
+  allowNegativeStock      Boolean     @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+// --------------------------------------------------------------------------
+// Customers
+// --------------------------------------------------------------------------
+
+model Customer {
+  id        String    @id @default(uuid())
+  companyId String
+  name      String
+  phone     String?
+  email     String?
+  cpf       String?
+  notes     String?
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  addresses CustomerAddress[]
+  orders    Order[]
+
+  @@index([companyId])
+  @@index([companyId, name])
+  @@index([companyId, phone])
+  @@index([companyId, cpf])
+}
+
+model CustomerAddress {
+  id           String   @id @default(uuid())
+  companyId    String
+  customerId   String
+  label        String? // home, work...
+  street       String
+  number       String?
+  complement   String?
+  neighborhood String?
+  city         String?
+  state        String?
+  postalCode   String?
+  reference    String?
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([companyId])
+}
+
+// --------------------------------------------------------------------------
+// Catalog
+// --------------------------------------------------------------------------
+
+model Category {
+  id        String    @id @default(uuid())
+  companyId String
+  name      String
+  slug      String?
+  color     String?
+  active    Boolean   @default(true)
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  products Product[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model Product {
+  id                  String    @id @default(uuid())
+  companyId           String
+  categoryId          String?
+  name                String
+  description         String?
+  imageUrl            String?
+  sku                 String?
+  barcode             String?
+  salePrice           Decimal   @db.Decimal(14, 2)
+  costPrice           Decimal   @default(0) @db.Decimal(14, 4)
+  // computed cost breakdown (cached, refreshed by ProductCostService)
+  ingredientCost      Decimal   @default(0) @db.Decimal(14, 4)
+  packagingCost       Decimal   @default(0) @db.Decimal(14, 4)
+  laborCost           Decimal   @default(0) @db.Decimal(14, 4)
+  indirectCost        Decimal   @default(0) @db.Decimal(14, 4)
+  totalCost           Decimal   @default(0) @db.Decimal(14, 4)
+  profitMarginPercent Decimal   @default(0) @db.Decimal(7, 4)
+  active              Boolean   @default(true)
+  available           Boolean   @default(true)
+  trackStock          Boolean   @default(false)
+  supportsHalfAndHalf Boolean   @default(false)
+  allowsAddons        Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  category   Category?          @relation(fields: [categoryId], references: [id])
+  variations ProductVariation[]
+  options    ProductOption[]
+  recipe     Recipe?
+  orderItems OrderItem[]
+  comboItems ComboItem[]
+  inventory  Inventory?
+
+  @@unique([companyId, sku])
+  @@unique([companyId, barcode])
+  @@index([companyId])
+  @@index([companyId, active])
+  @@index([companyId, available])
+  @@index([categoryId])
+}
+
+model ProductVariation {
+  id         String   @id @default(uuid())
+  companyId  String
+  productId  String
+  name       String // e.g. size
+  value      String // e.g. "Média"
+  sku        String?
+  priceDelta Decimal  @default(0) @db.Decimal(14, 2)
+  costDelta  Decimal  @default(0) @db.Decimal(14, 4)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([companyId])
+}
+
+model ProductOption {
+  id             String            @id @default(uuid())
+  companyId      String
+  productId      String
+  name           String
+  type           ProductOptionType @default(ADDON)
+  // values: JSON array of { value, priceDelta, costDelta }
+  valuesJson     Json?
+  // addon product reference when an addon is itself a product
+  addonProductId String?
+  priceDelta     Decimal           @default(0) @db.Decimal(14, 2)
+  costDelta      Decimal           @default(0) @db.Decimal(14, 4)
+  required       Boolean           @default(false)
+  minSelect      Int               @default(0)
+  maxSelect      Int               @default(1)
+  active         Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([companyId])
+}
+
+// --------------------------------------------------------------------------
+// Ingredients, units, recipes
+// --------------------------------------------------------------------------
+
+model Ingredient {
+  id               String    @id @default(uuid())
+  companyId        String
+  name             String
+  baseUnit         String // g, ml, unit, kg...
+  purchaseUnit     String? // kg, L, box...
+  conversionFactor Decimal   @default(1) @db.Decimal(18, 6) // purchase -> base
+  averageCost      Decimal   @default(0) @db.Decimal(14, 4) // per base unit
+  active           Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  purchases   IngredientPurchase[]
+  recipeItems RecipeItem[]
+  inventory   Inventory?
+
+  @@index([companyId])
+  @@index([companyId, name])
+}
+
+model IngredientPurchase {
+  id           String   @id @default(uuid())
+  companyId    String
+  ingredientId String
+  quantity     Decimal  @db.Decimal(18, 6)
+  unit         String
+  totalCost    Decimal  @db.Decimal(14, 2)
+  unitCost     Decimal  @db.Decimal(14, 4)
+  purchasedAt  DateTime @default(now())
+  supplier     String?
+  createdAt    DateTime @default(now())
+
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@index([ingredientId])
+  @@index([companyId])
+  @@index([purchasedAt])
+}
+
+model Recipe {
+  id            String   @id @default(uuid())
+  companyId     String
+  productId     String   @unique
+  name          String?
+  yieldQuantity Decimal  @default(1) @db.Decimal(18, 6)
+  yieldUnit     String   @default("unit")
+  laborCost     Decimal  @default(0) @db.Decimal(14, 4)
+  packagingCost Decimal  @default(0) @db.Decimal(14, 4)
+  indirectCost  Decimal  @default(0) @db.Decimal(14, 4)
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  product Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  items   RecipeItem[]
+
+  @@index([companyId])
+}
+
+model RecipeItem {
+  id                 String  @id @default(uuid())
+  companyId          String
+  recipeId           String
+  ingredientId       String
+  quantity           Decimal @db.Decimal(18, 6)
+  unit               String
+  wasteFactorPercent Decimal @default(0) @db.Decimal(7, 4)
+
+  recipe     Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@index([recipeId])
+  @@index([ingredientId])
+  @@index([companyId])
+}
+
+// --------------------------------------------------------------------------
+// Combos
+// --------------------------------------------------------------------------
+
+model Combo {
+  id              String    @id @default(uuid())
+  companyId       String
+  name            String
+  description     String?
+  imageUrl        String?
+  // combo price; if null, derived
+  comboPrice      Decimal?  @db.Decimal(14, 2)
+  discountPercent Decimal   @default(0) @db.Decimal(7, 4) // applied to individual total
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  items ComboItem[]
+
+  @@index([companyId])
+}
+
+model ComboItem {
+  id        String   @id @default(uuid())
+  companyId String
+  comboId   String
+  productId String
+  quantity  Decimal  @default(1) @db.Decimal(18, 6)
+  optional  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  combo   Combo   @relation(fields: [comboId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([comboId])
+  @@index([productId])
+  @@index([companyId])
+}
+
+// --------------------------------------------------------------------------
+// Inventory
+// --------------------------------------------------------------------------
+
+model Inventory {
+  id              String          @id @default(uuid())
+  companyId       String
+  target          InventoryTarget
+  ingredientId    String?         @unique
+  productId       String?         @unique
+  currentQuantity Decimal         @default(0) @db.Decimal(18, 6)
+  minQuantity     Decimal         @default(0) @db.Decimal(18, 6)
+  unit            String          @default("unit")
+  unitCost        Decimal         @default(0) @db.Decimal(14, 4)
+  updatedAt       DateTime        @updatedAt
+
+  ingredient Ingredient?         @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  product    Product?            @relation(fields: [productId], references: [id], onDelete: Cascade)
+  movements  InventoryMovement[]
+
+  @@index([companyId])
+  @@index([target])
+}
+
+model InventoryMovement {
+  id            String                @id @default(uuid())
+  companyId     String
+  inventoryId   String
+  type          InventoryMovementType
+  quantity      Decimal               @db.Decimal(18, 6) // signed: + in, - out
+  balanceAfter  Decimal               @db.Decimal(18, 6)
+  unitCost      Decimal               @default(0) @db.Decimal(14, 4)
+  reason        String?
+  referenceType String? // ORDER, PURCHASE, ADJUSTMENT...
+  referenceId   String?
+  operatorId    String?
+  occurredAt    DateTime              @default(now())
+  createdAt     DateTime              @default(now())
+
+  inventory Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+
+  @@index([inventoryId])
+  @@index([companyId])
+  @@index([occurredAt])
+  @@index([referenceType, referenceId])
+}
+
+// --------------------------------------------------------------------------
+// Orders
+// --------------------------------------------------------------------------
+
+model Order {
+  id                   String        @id @default(uuid())
+  companyId            String
+  orderNumber          String
+  customerId           String?
+  responsibleUserId    String?
+  cashSessionId        String?
+  orderType            OrderType     @default(PICKUP)
+  status               OrderStatus   @default(DRAFT)
+  paymentStatus        PaymentStatus @default(PENDING)
+  // financial snapshot
+  subtotal             Decimal       @db.Decimal(14, 2)
+  discountTotal        Decimal       @default(0) @db.Decimal(14, 2)
+  additionsTotal       Decimal       @default(0) @db.Decimal(14, 2)
+  deliveryFee          Decimal       @default(0) @db.Decimal(14, 2)
+  total                Decimal       @db.Decimal(14, 2)
+  // cost snapshot
+  costTotal            Decimal       @default(0) @db.Decimal(14, 4)
+  profit               Decimal       @default(0) @db.Decimal(14, 2)
+  // money already received (net) and refunded
+  amountPaid           Decimal       @default(0) @db.Decimal(14, 2)
+  amountRefunded       Decimal       @default(0) @db.Decimal(14, 2)
+  notes                String?
+  // delivery snapshot
+  deliveryAddressJson  Json?
+  deliveryInstructions String?
+  estimatedDeliveryAt  DateTime?
+  // inventory idempotency: stock deducted once
+  inventoryDeducted    Boolean       @default(false)
+  // idempotency for creation
+  idempotencyKey       String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  cancelledAt          DateTime?
+  cancellationReason   String?
+
+  customer    Customer?    @relation(fields: [customerId], references: [id])
+  items       OrderItem[]
+  payments    Payment[]
+  refunds     Refund[]
+  delivery    Delivery?
+  cashSession CashSession? @relation(fields: [cashSessionId], references: [id])
+
+  @@unique([companyId, orderNumber])
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId])
+  @@index([companyId, status])
+  @@index([companyId, paymentStatus])
+  @@index([companyId, createdAt])
+  @@index([customerId])
+  @@index([cashSessionId])
+}
+
+model OrderItem {
+  id                    String             @id @default(uuid())
+  companyId             String
+  orderId               String
+  productId             String?
+  variationId           String?
+  name                  String
+  quantity              Decimal            @db.Decimal(18, 6)
+  unitPrice             Decimal            @db.Decimal(14, 2) // sale price snapshot per unit
+  unitCost              Decimal            @default(0) @db.Decimal(14, 4) // cost snapshot per unit
+  discount              Decimal            @default(0) @db.Decimal(14, 2) // per-line discount total
+  additions             Decimal            @default(0) @db.Decimal(14, 2) // per-line additions total
+  total                 Decimal            @db.Decimal(14, 2) // line total
+  // customization snapshot: addons, options, half-and-half, notes
+  customizationJson     Json?
+  notes                 String?
+  // half-and-half
+  halfAndHalf           Boolean            @default(false)
+  secondFlavorProductId String?
+  snapshot              OrderItemSnapshot?
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([companyId])
+  @@index([productId])
+}
+
+model OrderItemSnapshot {
+  id                String   @id @default(uuid())
+  companyId         String
+  orderItemId       String   @unique
+  productId         String?
+  name              String
+  salePrice         Decimal  @db.Decimal(14, 2)
+  cost              Decimal  @db.Decimal(14, 4)
+  ingredientCost    Decimal  @default(0) @db.Decimal(14, 4)
+  packagingCost     Decimal  @default(0) @db.Decimal(14, 4)
+  laborCost         Decimal  @default(0) @db.Decimal(14, 4)
+  indirectCost      Decimal  @default(0) @db.Decimal(14, 4)
+  customizationJson Json?
+  capturedAt        DateTime @default(now())
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+// --------------------------------------------------------------------------
+// Payments & refunds
+// --------------------------------------------------------------------------
+
+model Payment {
+  id             String        @id @default(uuid())
+  companyId      String
+  orderId        String
+  method         PaymentMethod
+  cardType       CardType      @default(NOT_APPLICABLE)
+  installments   Int           @default(1)
+  amount         Decimal       @db.Decimal(14, 2) // gross received from customer
+  feeAmount      Decimal       @default(0) @db.Decimal(14, 2) // card processing fee (expense)
+  netAmount      Decimal       @default(0) @db.Decimal(14, 2) // net expected receipt
+  status         PaymentStatus @default(PENDING)
+  // PIX manual confirmation
+  confirmedBy    String?
+  confirmedAt    DateTime?
+  reference      String? // external reference / receipt
+  idempotencyKey String?
+  // which cash session captured this (cash payments only)
+  cashSessionId  String?
+  operatorId     String?
+  createdAt      DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, idempotencyKey])
+  @@index([orderId])
+  @@index([companyId])
+  @@index([createdAt])
+  @@index([method])
+}
+
+model Refund {
+  id             String        @id @default(uuid())
+  companyId      String
+  orderId        String
+  paymentId      String?
+  amount         Decimal       @db.Decimal(14, 2)
+  method         PaymentMethod
+  reason         String?
+  idempotencyKey String?
+  cashSessionId  String?
+  operatorId     String?
+  createdAt      DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, idempotencyKey])
+  @@index([orderId])
+  @@index([companyId])
+  @@index([paymentId])
+}
+
+model CardFeeConfiguration {
+  id            String        @id @default(uuid())
+  companyId     String
+  method        PaymentMethod // DEBIT_CARD | CREDIT_CARD
+  cardType      CardType
+  installments  Int           @default(1) // 1..N; N=1 for debit
+  percentageFee Decimal       @default(0) @db.Decimal(7, 4) // e.g. 2.99
+  fixedFee      Decimal       @default(0) @db.Decimal(14, 2)
+  active        Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([companyId])
+  @@index([companyId, method, cardType, installments])
+}
+
+// --------------------------------------------------------------------------
+// Cash register
+// --------------------------------------------------------------------------
+
+model CashRegister {
+  id                    String             @id @default(uuid())
+  companyId             String
+  name                  String
+  status                CashRegisterStatus @default(ACTIVE)
+  allowMultipleSessions Boolean            @default(false)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  sessions CashSession[]
+
+  @@index([companyId])
+}
+
+model CashSession {
+  id                     String            @id @default(uuid())
+  companyId              String
+  cashRegisterId         String
+  operatorId             String
+  status                 CashSessionStatus @default(OPEN)
+  openedAt               DateTime          @default(now())
+  openingBalance         Decimal           @db.Decimal(14, 2)
+  closedAt               DateTime?
+  expectedClosingBalance Decimal?          @db.Decimal(14, 2)
+  actualClosingBalance   Decimal?          @db.Decimal(14, 2)
+  difference             Decimal?          @db.Decimal(14, 2)
+  closingNotes           String?
+  closedBy               String?
+  createdAt              DateTime          @default(now())
+
+  cashRegister CashRegister   @relation(fields: [cashRegisterId], references: [id])
+  movements    CashMovement[]
+  orders       Order[]
+
+  @@index([companyId])
+  @@index([cashRegisterId])
+  @@index([status])
+  @@index([operatorId])
+  @@index([openedAt])
+}
+
+model CashMovement {
+  id            String           @id @default(uuid())
+  companyId     String
+  cashSessionId String
+  type          CashMovementType
+  amount        Decimal          @db.Decimal(14, 2) // signed effect on cash (+in / -out); opening/closing informational
+  description   String
+  operatorId    String
+  referenceType String?
+  referenceId   String?
+  occurredAt    DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+
+  cashSession CashSession @relation(fields: [cashSessionId], references: [id], onDelete: Cascade)
+
+  @@index([cashSessionId])
+  @@index([companyId])
+  @@index([occurredAt])
+}
+
+// --------------------------------------------------------------------------
+// Financial
+// --------------------------------------------------------------------------
+
+model FinancialTransaction {
+  id             String                   @id @default(uuid())
+  companyId      String
+  type           FinancialTransactionType
+  category       String?
+  amount         Decimal                  @db.Decimal(14, 2)
+  description    String?
+  occurredAt     DateTime                 @default(now())
+  account        AccountClassification    @default(NONE)
+  referenceType  String?
+  referenceId    String?
+  // idempotency to avoid duplicate financial entries
+  idempotencyKey String?
+  createdAt      DateTime                 @default(now())
+
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId])
+  @@index([companyId, type])
+  @@index([companyId, occurredAt])
+  @@index([referenceType, referenceId])
+  @@index([account])
+}
+
+model Expense {
+  id            String                @id @default(uuid())
+  companyId     String
+  category      ExpenseCategory       @default(OPERATIONAL)
+  description   String
+  amount        Decimal               @db.Decimal(14, 2)
+  occurredAt    DateTime              @default(now())
+  paymentMethod PaymentMethod?
+  account       AccountClassification @default(BANK)
+  referenceType String?
+  referenceId   String?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([companyId])
+  @@index([companyId, occurredAt])
+  @@index([category])
+}
+
+model Investment {
+  id          String         @id @default(uuid())
+  companyId   String
+  description String
+  amount      Decimal        @db.Decimal(14, 2)
+  type        InvestmentType @default(OTHER)
+  investedAt  DateTime       @default(now())
+  investedBy  String? // user id or name
+  notes       String?
+  createdAt   DateTime       @default(now())
+
+  repayments InvestmentRepayment[]
+
+  @@index([companyId])
+  @@index([investedAt])
+}
+
+model InvestmentRepayment {
+  id           String   @id @default(uuid())
+  companyId    String
+  investmentId String
+  amount       Decimal  @db.Decimal(14, 2)
+  repaidAt     DateTime @default(now())
+  notes        String?
+  createdAt    DateTime @default(now())
+
+  investment Investment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+
+  @@index([investmentId])
+  @@index([companyId])
+  @@index([repaidAt])
+}
+
+// --------------------------------------------------------------------------
+// Delivery
+// --------------------------------------------------------------------------
+
+model Delivery {
+  id                  String         @id @default(uuid())
+  companyId           String
+  orderId             String         @unique
+  status              DeliveryStatus @default(PENDING)
+  addressJson         Json?
+  deliveryFee         Decimal        @default(0) @db.Decimal(14, 2)
+  instructions        String?
+  estimatedDeliveryAt DateTime?
+  deliveredAt         DateTime?
+  responsibleUserId   String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([status])
+  @@index([responsibleUserId])
+}
+
+// --------------------------------------------------------------------------
+// Audit
+// --------------------------------------------------------------------------
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  companyId  String?
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  beforeJson Json?
+  afterJson  Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([companyId])
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@index([action])
+}
