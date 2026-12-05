@@ -31,6 +31,7 @@ let OrdersController = class OrdersController {
     async list(companyId, q) { const { page, pageSize } = (0, pagination_1.normalizePagination)({ page: Number(q.page), pageSize: Number(q.pageSize) }); const where = { companyId, ...(q.status ? { status: q.status } : {}), ...(q.paymentStatus ? { paymentStatus: q.paymentStatus } : {}), ...(q.search ? { OR: [{ orderNumber: { contains: q.search, mode: 'insensitive' } }, { customer: { name: { contains: q.search, mode: 'insensitive' } } }] } : {}) }; const [data, total] = await this.prisma.$transaction([this.prisma.order.findMany({ where, skip: (page - 1) * pageSize, take: pageSize, orderBy: { createdAt: q.sortOrder === 'asc' ? 'asc' : 'desc' }, include: { customer: true, payments: { select: { method: true, amount: true } }, items: { select: { id: true, name: true, quantity: true, total: true, unitPrice: true } }, _count: { select: { items: true, payments: true } } } }), this.prisma.order.count({ where })]); return (0, pagination_1.buildPaginated)(data, total, page, pageSize); }
     get(companyId, id) { return this.orders.get(companyId, id); }
     create(companyId, user, dto) { return this.orders.create(companyId, user.userId, dto); }
+    update(companyId, user, id, dto) { return this.orders.updateOrder(companyId, user.userId, id, dto); }
     setStatus(companyId, user, id, dto) { return this.orders.setStatus(companyId, user.userId, id, dto.status); }
     cancel(companyId, user, id, body) { return this.orders.setStatus(companyId, user.userId, id, 'CANCELLED').then(async (r) => { if (body?.reason)
         await this.prisma.order.update({ where: { id }, data: { cancellationReason: body.reason } }); return r; }); }
@@ -64,6 +65,17 @@ __decorate([
     __metadata("design:paramtypes", [String, Object, order_dto_1.CreateOrderDto]),
     __metadata("design:returntype", void 0)
 ], OrdersController.prototype, "create", null);
+__decorate([
+    (0, common_1.Patch)(':id'),
+    (0, permissions_decorator_1.RequirePermissions)('orders.edit'),
+    __param(0, (0, current_user_decorator_1.CurrentTenant)()),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __param(2, (0, common_1.Param)('id')),
+    __param(3, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, String, Object]),
+    __metadata("design:returntype", void 0)
+], OrdersController.prototype, "update", null);
 __decorate([
     (0, common_1.Patch)(':id/status'),
     (0, permissions_decorator_1.RequirePermissions)('orders.edit'),

@@ -17,6 +17,31 @@ const ORDER_STATUSES: OrderStatus[] = ['DRAFT','PENDING','CONFIRMED','IN_PREPARA
     await this.audit.record({ companyId, userId, action: 'order.create', entityType: 'Order', entityId: created.id, after: { total: created.total } }); if (DEDUCT_TRIGGER.includes(created.status)) await this.applyInventoryDeduction(companyId, created.id, userId); return this.get(companyId, created.id);
   }
   async setStatus(companyId: string, userId: string, id: string, status: string): Promise<unknown> { if (!ORDER_STATUSES.includes(status as OrderStatus)) throw new BadRequestException(`Status inválido: ${status}`); const order = await this.prisma.order.findFirst({ where: { id, companyId } }); if (!order) throw new NotFoundException('Pedido não encontrado'); const prev = order.status; await this.prisma.order.update({ where: { id }, data: { status: status as OrderStatus, cancelledAt: status === 'CANCELLED' ? new Date() : order.cancelledAt } }); await this.audit.record({ companyId, userId, action: 'order.status', entityType: 'Order', entityId: id, before: { status: prev }, after: { status } }); if (status === 'CANCELLED' && order.inventoryDeducted) await this.reverseInventory(companyId, id, userId); if (DEDUCT_TRIGGER.includes(status as OrderStatus) && !order.inventoryDeducted && status !== 'CANCELLED') await this.applyInventoryDeduction(companyId, id, userId); return this.get(companyId, id); }
+
+  async updateOrder(companyId: string, userId: string, id: string, dto: Partial<CreateOrderDto> & { orderDiscountType?: 'VALUE' | 'PERCENT' }): Promise<unknown> {
+    const order = await this.prisma.order.findFirst({ where: { id, companyId }, include: { items: true } });
+    if (!order) throw new NotFoundException('Pedido não encontrado');
+    if (order.status === 'CANCELLED') throw new BadRequestException('Pedido cancelado');
+    if (dto.customerId) await this.prisma.customer.findFirstOrThrow({ where: { id: dto.customerId, companyId } });
+
+    // recompute totals from stored line items + updated order-level fields
+    let subtotal = new Decimal(0); let lineDiscounts = new Decimal(0); let additionsTotal = new Decimal(0);
+    for (const it of order.items) { subtotal = subtotal.plus(toDecimal(it.unitPrice).times(toDecimal(it.quantity))); lineDiscounts = lineDiscounts.plus(toDecimal(it.discount)); additionsTotal = additionsTotal.plus(toDecimal(it.additions)); }
+    subtotal = money(subtotal);
+    const deliveryFee = money(dto.deliveryFee ?? order.deliveryFee);
+    let orderDiscountAmount = new Decimal(0);
+    const providedDiscount = dto.orderDiscount;
+    if (providedDiscount !== undefined) { orderDiscountAmount = (dto.orderDiscountType === 'PERCENT') ? money(subtotal.times(toDecimal(providedDiscount).div(100))) : money(toDecimal(providedDiscount)); }
+    else orderDiscountAmount = money(order.discountTotal.minus(lineDiscounts)); // keep existing order-level discount
+    let discountTotal = money(lineDiscounts.plus(orderDiscountAmount));
+    let total = money(subtotal.minus(discountTotal).plus(additionsTotal).plus(deliveryFee)); if (total.isNegative()) total = money(0);
+    const { profit } = this.pricing.computeProfit(total, order.costTotal);
+
+    await this.prisma.order.update({ where: { id }, data: { customerId: dto.customerId ?? order.customerId, orderType: dto.orderType === 'DELIVERY' ? 'DELIVERY' : dto.orderType === 'PICKUP' ? 'PICKUP' : order.orderType, notes: dto.notes ?? order.notes, deliveryInstructions: dto.deliveryInstructions ?? order.deliveryInstructions, subtotal, discountTotal, deliveryFee, total, profit } });
+    await this.audit.record({ companyId, userId, action: 'order.edit', entityType: 'Order', entityId: id });
+    return this.get(companyId, id);
+  }
+
   async duplicate(companyId: string, userId: string, id: string): Promise<unknown> { const o = await this.prisma.order.findFirst({ where: { id, companyId }, include: { items: true } }); if (!o) throw new NotFoundException('Pedido não encontrado'); const items: OrderItemDto[] = o.items.map((i) => ({ productId: i.productId ?? undefined, variationId: i.variationId ?? undefined, name: i.name, quantity: toDecimal(i.quantity).toNumber(), discount: toDecimal(i.discount).toNumber(), additions: toDecimal(i.additions).toNumber(), halfAndHalf: i.halfAndHalf, secondFlavorProductId: i.secondFlavorProductId ?? undefined, customization: i.customizationJson ?? undefined, notes: i.notes ?? undefined })); return this.create(companyId, userId, { customerId: o.customerId ?? undefined, orderType: o.orderType, orderDiscount: toDecimal(o.discountTotal).toNumber(), deliveryFee: toDecimal(o.deliveryFee).toNumber(), notes: o.notes ?? undefined, status: 'DRAFT', items }); }
   async get(companyId: string, id: string): Promise<unknown> { return this.prisma.order.findFirstOrThrow({ where: { id, companyId }, include: { items: { include: { snapshot: true } }, payments: true, refunds: true, delivery: true, customer: true } }); }
 

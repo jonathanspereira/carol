@@ -3,11 +3,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { KANBAN_COLUMNS, stageForStatus, dropStatusFor, type KanbanStage, type OrderStatus } from './stages';
 import { KanbanColumn } from './KanbanColumn';
+import { OrderReviewModal } from './OrderReviewModal';
 import type { KanbanOrder } from './OrderCard';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
+import { useState } from 'react';
 
 export function OrdersKanban({ search }: { search: string }) {
   const qc = useQueryClient();
+  const [reviewId, setReviewId] = useState<string | null>(null);
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['orders-kanban', search],
     queryFn: () => api.get<{ data: KanbanOrder[] } | KanbanOrder[]>(`/orders?pageSize=100${search ? `&search=${encodeURIComponent(search)}` : ''}`).then((r) => (Array.isArray(r) ? r : r.data)),
@@ -26,8 +29,11 @@ export function OrdersKanban({ search }: { search: string }) {
   if (!orders.length) return <EmptyState title="Nenhum pedido" description="Crie um pedido com + NOVO PEDIDO." />;
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-4">
-      {KANBAN_COLUMNS.map((col) => <KanbanColumn key={col.id} column={col} orders={orders.filter((o) => stageForStatus(o.status as OrderStatus) === col.id)} onDropOrder={onDropOrder} onAdvance={goStage} onReject={(id) => reject.mutate(id)} />)}
-    </div>
+    <>
+      <div className="flex gap-3 overflow-x-auto pb-4">
+        {KANBAN_COLUMNS.map((col) => <KanbanColumn key={col.id} column={col} orders={orders.filter((o) => stageForStatus(o.status as OrderStatus) === col.id)} onDropOrder={onDropOrder} onAdvance={goStage} onReject={(id) => reject.mutate(id)} onReview={(id) => setReviewId(id)} />)}
+      </div>
+      <OrderReviewModal orderId={reviewId} open={!!reviewId} onClose={() => setReviewId(null)} />
+    </>
   );
 }

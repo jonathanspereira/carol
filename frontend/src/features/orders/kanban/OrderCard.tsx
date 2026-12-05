@@ -28,7 +28,7 @@ function timeAgo(iso: string): string {
   return `há ${Math.floor(h / 24)} d`;
 }
 
-export function OrderCard({ order, onAdvance, onReject }: { order: KanbanOrder; onAdvance: (orderId: string, next: KanbanStage) => void; onReject: (orderId: string) => void }) {
+export function OrderCard({ order, onAdvance, onReject, onReview }: { order: KanbanOrder; onAdvance: (orderId: string, next: KanbanStage) => void; onReject: (orderId: string) => void; onReview?: (orderId: string) => void }) {
   const router = useRouter();
   const [showItems, setShowItems] = useState(false);
   const stage = stageForStatus(order.status as OrderStatus);
@@ -75,7 +75,7 @@ export function OrderCard({ order, onAdvance, onReject }: { order: KanbanOrder; 
       {/* actions */}
       <div className="mt-3 flex flex-wrap gap-2">
         {isAnalise ? (
-          <Button size="sm" variant="outline" icon={<Search className="h-3 w-3" />} onClick={() => router.push(`/orders/${order.id}`)}>Revisar</Button>
+          <Button size="sm" variant="outline" icon={<Search className="h-3 w-3" />} onClick={() => onReview?.(order.id)}>Revisar</Button>
         ) : next ? (
           <Button size="sm" variant="outline" icon={<ArrowRight className="h-3 w-3" />} onClick={() => onAdvance(order.id, next)}>Avançar</Button>
         ) : null}
