@@ -15,6 +15,7 @@ export declare class CreateOrderDto {
     customerId?: string;
     orderType?: 'DELIVERY' | 'PICKUP';
     orderDiscount?: number;
+    orderDiscountType?: 'VALUE' | 'PERCENT';
     deliveryFee?: number;
     notes?: string;
     deliveryInstructions?: string;

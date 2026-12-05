@@ -25,6 +25,7 @@ export declare class OrderPricingService {
     computeOrderTotals(lines: PricingLineInput[], opts?: {
         deliveryFee?: string | number | Decimal;
         orderDiscount?: string | number | Decimal;
+        orderDiscountType?: DiscountType;
     }): OrderTotals;
     computeProfit(total: string | number | Decimal, costTotal: string | number | Decimal): {
         profit: Decimal;

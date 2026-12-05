@@ -8,7 +8,7 @@ export function OrderItemsList({ items, onChange }: { items: OrderItemDraft[]; o
       {items.map((it, idx) => (
         <OrderItemEditor key={idx} item={it} onChange={(ni) => onChange(items.map((x, i) => (i === idx ? ni : x)))} onRemove={() => onChange(items.filter((_, i) => i !== idx))} />
       ))}
-      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...items, { productId: '', quantity: 1, discount: 0, discountType: 'VALUE' }])}>+ Adicionar item</Button>
+      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...items, { productId: '', quantity: 1 }])}>+ Adicionar item</Button>
     </div>
   );
 }

@@ -31,7 +31,7 @@ let OrderPricingService = class OrderPricingService {
         subtotal = subtotal.plus(r.gross);
         ld = ld.plus(r.discount);
         at = at.plus(r.additions);
-    } const deliveryFee = (0, money_1.money)((0, money_1.toDecimal)(opts.deliveryFee ?? 0)); const orderDiscount = (0, money_1.money)((0, money_1.toDecimal)(opts.orderDiscount ?? 0)); const discountTotal = (0, money_1.money)(ld.plus(orderDiscount)); let total = (0, money_1.money)(subtotal.minus(discountTotal).plus(at).plus(deliveryFee)); if (total.isNegative())
+    } const deliveryFee = (0, money_1.money)((0, money_1.toDecimal)(opts.deliveryFee ?? 0)); const orderDiscountRaw = (0, money_1.toDecimal)(opts.orderDiscount ?? 0); const orderDiscount = opts.orderDiscountType === 'PERCENT' ? (0, money_1.money)(subtotal.times(orderDiscountRaw.div(100))) : (0, money_1.money)(orderDiscountRaw); const discountTotal = (0, money_1.money)(ld.plus(orderDiscount)); let total = (0, money_1.money)(subtotal.minus(discountTotal).plus(at).plus(deliveryFee)); if (total.isNegative())
         total = (0, money_1.money)(0); return { subtotal: (0, money_1.money)(subtotal), discountTotal, additionsTotal: (0, money_1.money)(at), deliveryFee, total }; }
     computeProfit(total, costTotal) { const t = (0, money_1.toDecimal)(total); const p = (0, money_1.money)(t.minus((0, money_1.toDecimal)(costTotal))); return { profit: p, marginPercent: t.isZero() ? new money_1.Decimal(0) : (0, money_1.money)(p.div(t).times(100)) }; }
 };
