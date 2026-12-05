@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-export interface PageHeaderState { title?: string; action?: React.ReactNode; }
+export interface PageHeaderState { title?: string; action?: React.ReactNode; headerSearch?: React.ReactNode; }
 interface HeaderCtx { state: PageHeaderState; setHeader: (s: PageHeaderState) => void; clearHeader: () => void; }
 
 const Ctx = createContext<HeaderCtx | null>(null);

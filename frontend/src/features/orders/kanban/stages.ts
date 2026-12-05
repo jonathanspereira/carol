@@ -1,0 +1,23 @@
+import type { LucideIcon } from 'lucide-react';
+import { Search, ChefHat, CheckCircle2, Truck, Flag } from 'lucide-react';
+
+export type OrderStatus =
+  | 'DRAFT' | 'PENDING' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY'
+  | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED';
+
+export type KanbanStage = 'EM_ANALISE' | 'EM_PREPARO' | 'PRONTO' | 'EM_ENTREGA' | 'FINALIZADOS';
+
+export interface KanbanColumn { id: KanbanStage; label: string; icon: LucideIcon; statuses: OrderStatus[]; dropStatus: OrderStatus; tone: string; }
+
+export const KANBAN_COLUMNS: KanbanColumn[] = [
+  { id: 'EM_ANALISE', label: 'Em análise', icon: Search, statuses: ['DRAFT', 'PENDING', 'CONFIRMED'], dropStatus: 'PENDING', tone: 'border-slate-300' },
+  { id: 'EM_PREPARO', label: 'Em preparo', icon: ChefHat, statuses: ['IN_PREPARATION'], dropStatus: 'IN_PREPARATION', tone: 'border-amber-300' },
+  { id: 'PRONTO', label: 'Pronto', icon: CheckCircle2, statuses: ['READY'], dropStatus: 'READY', tone: 'border-green-300' },
+  { id: 'EM_ENTREGA', label: 'Em entrega', icon: Truck, statuses: ['OUT_FOR_DELIVERY'], dropStatus: 'OUT_FOR_DELIVERY', tone: 'border-blue-300' },
+  { id: 'FINALIZADOS', label: 'Finalizados', icon: Flag, statuses: ['DELIVERED', 'COMPLETED', 'CANCELLED'], dropStatus: 'COMPLETED', tone: 'border-gray-300' },
+];
+
+export function stageForStatus(status: OrderStatus): KanbanStage {
+  const col = KANBAN_COLUMNS.find((c) => c.statuses.includes(status));
+  return col?.id ?? 'EM_ANALISE';
+}
