@@ -1,4 +1,4 @@
-// File: /home/jonathan/projetos/carol/frontend/src/app/(dashboard)/financial/investments/page.tsx
+// File: /home/jonathan/projetos/carol./frontend/src/app/(dashboard)/financial/investments/page.tsx
 import * as entry from '../../../../../../src/app/(dashboard)/financial/investments/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

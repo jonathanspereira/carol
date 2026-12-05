@@ -1,23 +1,86 @@
 'use client';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Clock, Phone, Truck, Store, Banknote, ChevronDown, ChevronUp, XCircle, Search, ArrowRight, CreditCard } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatDateTime } from '@/lib/format';
+import { stageForStatus, nextStage, type OrderStatus, type KanbanStage } from './stages';
 
 export interface KanbanOrder {
   id: string; orderNumber: string; total: string; status: string; paymentStatus: string; createdAt: string;
-  customer?: { name: string } | null;
+  orderType?: string; amountPaid?: string;
+  customer?: { name: string; phone?: string | null } | null;
+  payments?: { method: string; amount: string }[];
+  items?: { id: string; name: string; quantity: string; total: string; unitPrice: string }[];
 }
 
-const PAY_PT: Record<string, string> = { PENDING: 'Não pago', PARTIALLY_PAID: 'Parcial', PAID: 'Pago', PARTIALLY_REFUNDED: 'Estorno parcial', REFUNDED: 'Estornado' };
+const PAYMENT_PT: Record<string, string> = { PIX: 'PIX', CASH: 'Dinheiro', DEBIT_CARD: 'Débito', CREDIT_CARD: 'Crédito' };
+const ORDER_TYPE_PT: Record<string, string> = { PICKUP: 'Retirada', DELIVERY: 'Entrega' };
 
-export function OrderCard({ order, onDragStart }: { order: KanbanOrder; onDragStart: (id: string) => void }) {
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'agora';
+  if (mins < 60) return `há ${mins} min`;
+  const h = Math.floor(mins / 60);
+  if (h < 24) return `há ${h} h`;
+  return `há ${Math.floor(h / 24)} d`;
+}
+
+export function OrderCard({ order, onAdvance, onReject }: { order: KanbanOrder; onAdvance: (orderId: string, next: KanbanStage) => void; onReject: (orderId: string) => void }) {
   const router = useRouter();
+  const [showItems, setShowItems] = useState(false);
+  const stage = stageForStatus(order.status as OrderStatus);
+  const next = nextStage(stage);
+  const isAnalise = stage === 'EM_ANALISE';
+
+  const total = Number(order.total) || 0;
+  const paid = Number(order.amountPaid ?? 0) || 0;
+  const troco = Math.max(0, paid - total); // change given back (cash); display only
+  const isPaid = order.paymentStatus === 'PAID';
+  const methods = [...new Set((order.payments ?? []).map((p) => PAYMENT_PT[p.method] ?? p.method))];
+  const paymentLabel = methods.length ? methods.join(', ') : '—';
+  const orderType = ORDER_TYPE_PT[order.orderType ?? 'PICKUP'] ?? order.orderType ?? 'Retirada';
+  const items = order.items ?? [];
+
   return (
-    <div draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', order.id); onDragStart(order.id); }} onClick={() => router.push(`/orders/${order.id}`)}
-      className="cursor-pointer rounded-md border border-line bg-white p-3 shadow-card transition hover:border-brand-300">
+    <div draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', order.id)} className="rounded-md border border-line bg-white p-3 shadow-card transition hover:border-brand-300">
+      {/* header: order number + value + time */}
       <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{order.orderNumber}</span><span className="text-sm font-medium">{formatCurrency(order.total)}</span></div>
-      <p className="mt-1 truncate text-xs text-ink-muted">{order.customer?.name ?? 'Balcão'}</p>
-      <div className="mt-2 flex items-center justify-between"><Badge tone={order.paymentStatus === 'PAID' ? 'success' : 'warning'}>{PAY_PT[order.paymentStatus] ?? order.paymentStatus}</Badge><span className="text-[10px] text-ink-subtle">{formatDateTime(order.createdAt)}</span></div>
+      <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-subtle"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)} · {formatDateTime(order.createdAt)}</div>
+
+      {/* customer name + phone */}
+      <p className="mt-2 truncate text-xs font-medium text-ink">{order.customer?.name ?? 'Balcão'}</p>
+      <p className="flex items-center gap-1 text-[11px] text-ink-muted"><Phone className="h-3 w-3" />{order.customer?.phone ?? '—'}</p>
+
+      {/* order type + payment method + troco + payment status */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Badge tone="neutral">{order.orderType === 'DELIVERY' ? <Truck className="mr-1 h-3 w-3" /> : <Store className="mr-1 h-3 w-3" />}{orderType}</Badge>
+        <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
+        {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
+      </div>
+      <div className="mt-2"><Badge tone={isPaid ? 'success' : 'warning'}>{isPaid ? 'Pago' : 'A cobrar'}</Badge></div>
+
+      {/* ver mais: order items */}
+      <button type="button" className="mt-2 flex items-center gap-1 text-xs text-brand-600 hover:underline" onClick={() => setShowItems((v) => !v)}>
+        {showItems ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}{showItems ? 'Ver menos' : 'Ver mais'}
+      </button>
+      {showItems && (
+        <ul className="mt-1 space-y-1 border-t border-line pt-2 text-xs">
+          {items.length === 0 ? <li className="text-ink-subtle">Sem itens.</li> : items.map((i) => <li key={i.id} className="flex justify-between gap-2"><span>{i.quantity}× {i.name}</span><span className="text-ink-muted">{formatCurrency(i.total)}</span></li>)}
+        </ul>
+      )}
+
+      {/* actions */}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {isAnalise ? (
+          <Button size="sm" variant="outline" icon={<Search className="h-3 w-3" />} onClick={() => router.push(`/orders/${order.id}`)}>Revisar</Button>
+        ) : next ? (
+          <Button size="sm" variant="outline" icon={<ArrowRight className="h-3 w-3" />} onClick={() => onAdvance(order.id, next)}>Avançar</Button>
+        ) : null}
+        {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)}>Recusar pedido</Button>}
+      </div>
     </div>
   );
 }

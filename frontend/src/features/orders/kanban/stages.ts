@@ -21,3 +21,8 @@ export function stageForStatus(status: OrderStatus): KanbanStage {
   const col = KANBAN_COLUMNS.find((c) => c.statuses.includes(status));
   return col?.id ?? 'EM_ANALISE';
 }
+
+
+export const STAGE_ORDER: KanbanStage[] = ['EM_ANALISE', 'EM_PREPARO', 'PRONTO', 'EM_ENTREGA', 'FINALIZADOS'];
+export function nextStage(stage: KanbanStage): KanbanStage | null { const i = STAGE_ORDER.indexOf(stage); return i >= 0 && i < STAGE_ORDER.length - 1 ? STAGE_ORDER[i + 1] : null; }
+export function dropStatusFor(stage: KanbanStage): OrderStatus | null { return KANBAN_COLUMNS.find((c) => c.id === stage)?.dropStatus ?? null; }

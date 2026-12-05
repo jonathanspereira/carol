@@ -1,1 +1,0 @@
-{"version":3,"file":"prisma.module.js","sourceRoot":"","sources":["../../src/database/prisma.module.ts"],"names":[],"mappings":";;;;;;;;;AAAA,2CAAgD;AAAC,qDAAiD;AAAoF,IAAM,YAAY,GAAlB,MAAM,YAAY;CAAG,CAAA;AAAf,oCAAY;uBAAZ,YAAY;IAApG,IAAA,eAAM,GAAE;IAAE,IAAA,eAAM,EAAC,EAAE,SAAS,EAAE,CAAC,8BAAa,CAAC,EAAE,OAAO,EAAE,CAAC,8BAAa,CAAC,EAAE,CAAC;GAAc,YAAY,CAAG"}

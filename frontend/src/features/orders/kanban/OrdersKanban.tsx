@@ -1,7 +1,7 @@
 'use client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { KANBAN_COLUMNS, stageForStatus, type KanbanStage, type OrderStatus } from './stages';
+import { KANBAN_COLUMNS, stageForStatus, dropStatusFor, type KanbanStage, type OrderStatus } from './stages';
 import { KanbanColumn } from './KanbanColumn';
 import type { KanbanOrder } from './OrderCard';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
@@ -14,18 +14,12 @@ export function OrdersKanban({ search }: { search: string }) {
   });
   const orders = data ?? [];
 
-  const move = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/orders/${id}/status`, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['orders-kanban'] }),
-  });
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['orders-kanban'] });
+  const move = useMutation({ mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/orders/${id}/status`, { status }), onSuccess: invalidate });
+  const reject = useMutation({ mutationFn: (id: string) => api.post(`/orders/${id}/cancel`, { reason: 'Recusado' }), onSuccess: invalidate });
 
-  const onDropOrder = (orderId: string, stage: KanbanStage) => {
-    const col = KANBAN_COLUMNS.find((c) => c.id === stage);
-    if (!col) return;
-    const current = orders.find((o) => o.id === orderId);
-    if (current && stageForStatus(current.status as OrderStatus) === stage) return; // no-op
-    move.mutate({ id: orderId, status: col.dropStatus });
-  };
+  const goStage = (orderId: string, stage: KanbanStage) => { const status = dropStatusFor(stage); if (status) move.mutate({ id: orderId, status }); };
+  const onDropOrder = (orderId: string, stage: KanbanStage) => { const current = orders.find((o) => o.id === orderId); if (current && stageForStatus(current.status as OrderStatus) === stage) return; goStage(orderId, stage); };
 
   if (isLoading) return <LoadingState />;
   if (isError) return <ErrorState onRetry={() => refetch()} />;
@@ -33,9 +27,7 @@ export function OrdersKanban({ search }: { search: string }) {
 
   return (
     <div className="flex gap-3 overflow-x-auto pb-4">
-      {KANBAN_COLUMNS.map((col) => (
-        <KanbanColumn key={col.id} column={col} orders={orders.filter((o) => stageForStatus(o.status as OrderStatus) === col.id)} onDropOrder={onDropOrder} onDragStart={() => undefined} />
-      ))}
+      {KANBAN_COLUMNS.map((col) => <KanbanColumn key={col.id} column={col} orders={orders.filter((o) => stageForStatus(o.status as OrderStatus) === col.id)} onDropOrder={onDropOrder} onAdvance={goStage} onReject={(id) => reject.mutate(id)} />)}
     </div>
   );
 }
