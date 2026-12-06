@@ -14,6 +14,20 @@ export interface CreatePaymentInput { orderId: string; method: PaymentMethod; ca
     const refund = await this.prisma.$transaction(async (tx) => { const r = await tx.refund.create({ data: { companyId, orderId: order.id, paymentId: input.paymentId ?? null, amount: result.refundAmount, method: input.method, reason: input.reason, idempotencyKey: input.idempotencyKey ?? null, operatorId } }); if (result.requiresCashOut && order.cashSessionId) await tx.cashMovement.create({ data: { companyId, cashSessionId: order.cashSessionId, type: 'CASH_REFUND', amount: result.refundAmount, description: `Estorno pedido ${order.orderNumber}`, operatorId, referenceType: 'REFUND', referenceId: r.id } }); await tx.order.update({ where: { id: order.id }, data: { amountRefunded: order.amountRefunded.plus(result.refundAmount) } }); await tx.financialTransaction.create({ data: { companyId, type: 'REFUND', category: 'REFUND', amount: result.refundAmount, account: this.accountFor(input.method), referenceType: 'REFUND', referenceId: r.id, idempotencyKey: input.idempotencyKey ? `refund:${input.idempotencyKey}` : null, description: `Estorno pedido ${order.orderNumber}` } }); return r; });
     await this.recalcOrderPayment(companyId, order.id); await this.audit.record({ companyId, userId: operatorId, action: 'payment.refund', entityType: 'Refund', entityId: refund.id, after: { amount: result.refundAmount } }); return refund; }
 
+
+  async updatePayment(companyId: string, paymentId: string, input: { amount?: string | number; method?: PaymentMethod; reference?: string }): Promise<unknown> {
+    const payment = await this.prisma.payment.findFirst({ where: { id: paymentId, companyId } });
+    if (!payment) throw new NotFoundException('Pagamento não encontrado');
+    const amount = input.amount !== undefined ? money(toDecimal(input.amount)) : payment.amount;
+    if (amount.lte(0)) throw new BadRequestException('Valor deve ser maior que zero');
+    const method = input.method ?? payment.method;
+    // recompute card fee for card methods
+    let feeAmount = money(0);
+    if (method === 'CREDIT_CARD' || method === 'DEBIT_CARD') { const rules = await this.prisma.cardFeeConfiguration.findMany({ where: { companyId, active: true }, select: { method: true, cardType: true, installments: true, percentageFee: true, fixedFee: true, active: true } }); const rule = this.cardFees.matchRule(rules.map((r) => ({ method: r.method, cardType: r.cardType, installments: r.installments, percentageFee: r.percentageFee, fixedFee: r.fixedFee, active: r.active })), method, payment.cardType, payment.installments); feeAmount = this.cardFees.calculate(amount, rule as CardFeeRule | null).feeAmount; }
+    const netAmount = money(amount.minus(feeAmount));
+    await this.prisma.payment.update({ where: { id: paymentId }, data: { amount, method, feeAmount, netAmount, reference: input.reference ?? payment.reference } });
+    await this.recalcOrderPayment(companyId, payment.orderId); return this.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  }
   async listByOrder(companyId: string, orderId: string): Promise<unknown> { await this.prisma.order.findFirstOrThrow({ where: { id: orderId, companyId } }); return this.prisma.payment.findMany({ where: { orderId, companyId }, orderBy: { createdAt: 'asc' } }); }
 
   async recalcOrderPayment(companyId: string, orderId: string): Promise<void> { const order = await this.prisma.order.findFirst({ where: { id: orderId, companyId } }); if (!order) return; const payments = await this.prisma.payment.findMany({ where: { companyId, orderId } }); const confirmed = payments.filter((p) => p.status === 'PAID' || p.status === 'PARTIALLY_REFUNDED' || p.status === 'REFUNDED'); let net = new Decimal(0); for (const p of confirmed) net = net.plus(p.amount).minus(p.feeAmount); const amountPaid = money(net); const status = this.calc.computeStatus(order.total, amountPaid, toDecimal(order.amountRefunded)); await this.prisma.order.update({ where: { id: orderId }, data: { amountPaid, paymentStatus: status } }); }

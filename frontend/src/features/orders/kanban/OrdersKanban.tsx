@@ -18,8 +18,31 @@ export function OrdersKanban({ search }: { search: string }) {
   const orders = data ?? [];
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['orders-kanban'] });
-  const move = useMutation({ mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/orders/${id}/status`, { status }), onSuccess: invalidate });
-  const reject = useMutation({ mutationFn: (id: string) => api.post(`/orders/${id}/cancel`, { reason: 'Recusado' }), onSuccess: invalidate });
+  const listKey = ['orders-kanban', search] as const;
+
+  // OPTIMISTIC status change: update UI first (fast), then CONFIRM in DB; rollback on error.
+  const move = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/orders/${id}/status`, { status }),
+    onMutate: async ({ id, status }) => {
+      await qc.cancelQueries({ queryKey: ['orders-kanban'] });
+      const prev = qc.getQueryData<KanbanOrder[]>(listKey);
+      qc.setQueryData<KanbanOrder[]>(listKey, (old) => (old ?? []).map((o) => (o.id === id ? { ...o, status } : o)));
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(listKey, ctx.prev); }, // rollback
+    onSettled: invalidate,
+  });
+  const reject = useMutation({
+    mutationFn: (id: string) => api.post(`/orders/${id}/cancel`, { reason: 'Recusado' }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: ['orders-kanban'] });
+      const prev = qc.getQueryData<KanbanOrder[]>(listKey);
+      qc.setQueryData<KanbanOrder[]>(listKey, (old) => (old ?? []).map((o) => (o.id === id ? { ...o, status: 'CANCELLED' } : o)));
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(listKey, ctx.prev); },
+    onSettled: invalidate,
+  });
 
   const goStage = (orderId: string, stage: KanbanStage) => { const status = dropStatusFor(stage); if (status) move.mutate({ id: orderId, status }); };
   const onDropOrder = (orderId: string, stage: KanbanStage) => { const current = orders.find((o) => o.id === orderId); if (current && stageForStatus(current.status as OrderStatus) === stage) return; goStage(orderId, stage); };

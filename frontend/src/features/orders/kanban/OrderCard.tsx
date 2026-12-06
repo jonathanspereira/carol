@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, Phone, Truck, Store, Banknote, ChevronDown, ChevronUp, XCircle, Search, ArrowRight, CreditCard } from 'lucide-react';
+import { Clock, Phone, Truck, Store, Banknote, ChevronDown, ChevronUp, XCircle, Search, ArrowRight, CreditCard, Eye, Wallet, Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatDateTime } from '@/lib/format';
@@ -79,7 +79,10 @@ export function OrderCard({ order, onAdvance, onReject, onReview }: { order: Kan
         ) : next ? (
           <Button size="sm" variant="outline" icon={<ArrowRight className="h-3 w-3" />} onClick={() => onAdvance(order.id, next)}>Avançar</Button>
         ) : null}
-        {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)}>Recusar pedido</Button>}
+        {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)} aria-label="Recusar pedido" title="Recusar pedido" />}
+        {!isAnalise && <Button size="sm" variant="outline" icon={<Eye className="h-3 w-3" />} onClick={() => onReview?.(order.id)}>Ver mais</Button>}
+        {!isAnalise && <Button size="sm" variant="outline" icon={<Wallet className="h-3 w-3" />} onClick={() => onReview?.(order.id)}>Pegar pagamento</Button>}
+        {!isAnalise && <Button size="sm" variant="outline" icon={<Pencil className="h-3 w-3" />} onClick={() => onReview?.(order.id)}>Editar pagamento</Button>}
       </div>
     </div>
   );
