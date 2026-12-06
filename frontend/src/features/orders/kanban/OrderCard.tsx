@@ -45,7 +45,7 @@ export function OrderCard({ order, onAdvance, onReject, onReview }: { order: Kan
   const items = order.items ?? [];
 
   return (
-    <div draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', order.id)} className="rounded-md border border-line bg-white p-3 shadow-card transition hover:border-brand-300">
+    <div draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', order.id)} className="cursor-grab rounded-md border border-line bg-white p-3 shadow-card transition hover:border-brand-300 active:cursor-grabbing">
       {/* header: order number + value + time */}
       <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{order.orderNumber}</span><span className="text-sm font-medium">{formatCurrency(order.total)}</span></div>
       <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-subtle"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)} · {formatDateTime(order.createdAt)}</div>
@@ -73,15 +73,16 @@ export function OrderCard({ order, onAdvance, onReject, onReview }: { order: Kan
       )}
 
       {/* actions */}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex items-center gap-2">
         {isAnalise ? (
           <Button size="sm" variant="outline" icon={<Search className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Revisar" title="Revisar" />
         ) : next ? (
           <Button size="sm" variant="outline" icon={<ArrowRight className="h-3 w-3" />} onClick={() => onAdvance(order.id, next)} aria-label="Avançar" title="Avançar" />
         ) : null}
-        {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)} aria-label="Cancelar" title="Cancelar" />}
         {!isAnalise && <Button size="sm" variant="outline" icon={<Eye className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Ver mais" title="Ver mais" />}
         {!isAnalise && <Button size="sm" variant="outline" icon={<Wallet className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Pagamento" title="Pagamento" />}
+        {/* Cancelar por último */}
+        {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)} aria-label="Cancelar" title="Cancelar" />}
       </div>
     </div>
   );

@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'; import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service'; import { AuditService } from '../../audit/audit.service'; import { OrderPricingService } from '../../pricing/services/order-pricing.service'; import { HalfAndHalfPricingService } from '../../pricing/services/half-and-half-pricing.service'; import { InventoryDeductionService, RecipeDefinition } from '../../inventory/services/inventory-deduction.service'; import { CreateOrderDto, OrderItemDto } from '../dto/order.dto'; import { Decimal, money, toDecimal } from '../../../common/utils/money';
+import { randomBytes } from 'crypto';
+function generateOrderNumber5(): string { const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const bytes = randomBytes(5); let out = ''; for (let i = 0; i < 5; i++) out += alphabet[bytes[i] % alphabet.length]; return out; }
+
 const ORDER_STATUSES: OrderStatus[] = ['DRAFT','PENDING','CONFIRMED','IN_PREPARATION','READY','OUT_FOR_DELIVERY','DELIVERED','COMPLETED','CANCELLED']; const DEDUCT_TRIGGER: OrderStatus[] = ['CONFIRMED','IN_PREPARATION','READY','OUT_FOR_DELIVERY','DELIVERED','COMPLETED'];
 @Injectable() export class OrderService {
   constructor(private readonly prisma: PrismaService, private readonly pricing: OrderPricingService, private readonly halfAndHalf: HalfAndHalfPricingService, private readonly inventory: InventoryDeductionService, private readonly audit: AuditService) {}
@@ -52,5 +55,13 @@ const ORDER_STATUSES: OrderStatus[] = ['DRAFT','PENDING','CONFIRMED','IN_PREPARA
 
   async reverseInventory(companyId: string, orderId: string, operatorId?: string): Promise<void> { const order = await this.prisma.order.findFirst({ where: { id: orderId, companyId } }); if (!order || !order.inventoryDeducted) return; const movements = await this.prisma.inventoryMovement.findMany({ where: { companyId, referenceType: 'ORDER', referenceId: orderId, type: 'ORDER_DEDUCTION' } }); await this.prisma.$transaction(async (tx) => { for (const m of movements) { const inv = await tx.inventory.findUnique({ where: { id: m.inventoryId } }); if (!inv) continue; const restored = m.quantity.neg(); const newQty = inv.currentQuantity.plus(restored); await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } }); await tx.inventoryMovement.create({ data: { companyId, inventoryId: inv.id, type: 'RETURN', quantity: restored, balanceAfter: newQty, unitCost: inv.unitCost, referenceType: 'ORDER_CANCEL', referenceId: orderId, operatorId, reason: `Cancelamento pedido ${order.orderNumber}` } }); } await tx.order.update({ where: { id: orderId }, data: { inventoryDeducted: false } }); }); }
 
-  private async nextOrderNumber(tx: Prisma.TransactionClient, companyId: string): Promise<string> { const s = await tx.companySettings.findUnique({ where: { companyId } }); const seq = (s?.orderNumberSeq ?? 0) + 1; const prefix = s?.orderNumberPrefix ?? 'PED'; await tx.companySettings.upsert({ where: { companyId }, update: { orderNumberSeq: seq }, create: { companyId, orderNumberSeq: seq } }); return `${prefix}-${String(seq).padStart(6, '0')}`; }
+  private async nextOrderNumber(tx: Prisma.TransactionClient, companyId: string): Promise<string> {
+    // 5-character ALPHANUMERIC order number, unique per company.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const n = generateOrderNumber5();
+      const clash = await tx.order.findFirst({ where: { companyId, orderNumber: n }, select: { id: true } });
+      if (!clash) return n;
+    }
+    throw new BadRequestException('Could not allocate order number');
+  }
 }

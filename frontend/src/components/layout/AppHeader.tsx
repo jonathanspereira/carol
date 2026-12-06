@@ -28,7 +28,7 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
       <button onClick={onToggleSidebar} className="rounded p-1 text-ink-muted hover:bg-surface-muted md:hidden" aria-label="Menu"><Menu className="h-5 w-5" /></button>
       <span className="flex shrink-0 items-center gap-1 text-ink-subtle" aria-hidden><Building2 className="h-4 w-4" /></span>
       <h1 className="truncate text-base font-semibold text-ink">{title}</h1>
-      {state.headerSearch ? <div className="hidden w-64 md:block">{state.headerSearch}</div> : null}
+      {state.headerSearch ? <div className="hidden w-80 md:block">{state.headerSearch}</div> : null}
     </div>
     <div className="flex items-center gap-2 md:gap-3">
       {action}
