@@ -7,13 +7,10 @@ import { GlobalNewOrderButton } from './GlobalNewOrderButton';
 import { NotificationCenter } from './NotificationCenter';
 import { UserProfileMenu } from './UserProfileMenu';
 import { useHeaderCtx } from './HeaderContext';
-import { NewProductAction } from './page-actions';
 import { NAV_ITEMS } from './nav';
 
 // Per-page primary action (each page shows a DIFFERENT button). Page can override via useSetPageHeader.
-const PAGE_ACTIONS: Record<string, React.ReactNode> = {
-  '/products': <NewProductAction />,
-};
+const PAGE_ACTIONS: Record<string, React.ReactNode> = {};
 
 function deriveTitle(pathname: string): string {
   const item = NAV_ITEMS.find((i) => pathname === i.href || pathname.startsWith(i.href + '/'));

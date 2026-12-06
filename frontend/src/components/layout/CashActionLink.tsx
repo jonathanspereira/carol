@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 interface CashCurrent { status: 'CASH_OPEN' | 'CASH_CLOSED'; }
 
 /**
- * "Abrir Caixa" link (above Painel). RED when cash open AND red when closed (literal requirement).
+ * "Abrir Caixa" link (above Painel). GREEN when cash open; red when closed.
  * State is exposed via data-state + tooltip; the header badge shows CAIXA ABERTO/FECHADO separately.
  */
 export function CashActionLink({ collapsed }: { collapsed?: boolean }) {
@@ -19,8 +19,8 @@ export function CashActionLink({ collapsed }: { collapsed?: boolean }) {
     <Link href="/cash-register" title={label} aria-label={label} data-state={open ? 'open' : 'closed'}
       className={cn('mb-1 flex items-center gap-3 rounded-md border px-3 py-2 text-sm font-semibold transition hover:opacity-90',
         collapsed && 'justify-center px-0',
-        // vermelho (danger) when open AND vermelho when closed
-        'border-danger bg-red-50 text-danger')}>
+        // GREEN when cash OPEN; red/danger when closed
+        open ? 'border-success bg-green-50 text-success' : 'border-danger bg-red-50 text-danger')}>
       <Wallet className="h-4 w-4 shrink-0" />{!collapsed && <span className="truncate">{open ? 'Caixa aberto' : 'Abrir caixa'}</span>}
     </Link>
   );
