@@ -75,14 +75,13 @@ export function OrderCard({ order, onAdvance, onReject, onReview }: { order: Kan
       {/* actions */}
       <div className="mt-3 flex flex-wrap gap-2">
         {isAnalise ? (
-          <Button size="sm" variant="outline" icon={<Search className="h-3 w-3" />} onClick={() => onReview?.(order.id)}>Revisar</Button>
+          <Button size="sm" variant="outline" icon={<Search className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Revisar" title="Revisar" />
         ) : next ? (
-          <Button size="sm" variant="outline" icon={<ArrowRight className="h-3 w-3" />} onClick={() => onAdvance(order.id, next)}>Avançar</Button>
+          <Button size="sm" variant="outline" icon={<ArrowRight className="h-3 w-3" />} onClick={() => onAdvance(order.id, next)} aria-label="Avançar" title="Avançar" />
         ) : null}
-        {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)} aria-label="Recusar pedido" title="Recusar pedido" />}
-        {!isAnalise && <Button size="sm" variant="outline" icon={<Eye className="h-3 w-3" />} onClick={() => onReview?.(order.id)}>Ver mais</Button>}
-        {!isAnalise && <Button size="sm" variant="outline" icon={<Wallet className="h-3 w-3" />} onClick={() => onReview?.(order.id)}>Pegar pagamento</Button>}
-        {!isAnalise && <Button size="sm" variant="outline" icon={<Pencil className="h-3 w-3" />} onClick={() => onReview?.(order.id)}>Editar pagamento</Button>}
+        {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)} aria-label="Cancelar" title="Cancelar" />}
+        {!isAnalise && <Button size="sm" variant="outline" icon={<Eye className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Ver mais" title="Ver mais" />}
+        {!isAnalise && <Button size="sm" variant="outline" icon={<Wallet className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Pagamento" title="Pagamento" />}
       </div>
     </div>
   );

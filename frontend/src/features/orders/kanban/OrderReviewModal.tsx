@@ -41,7 +41,6 @@ export function OrderReviewModal({ orderId, open, onClose }: { orderId: string |
         <Button variant="outline" loading={accept.isPending} onClick={() => accept.mutate()}>Aceitar</Button>
         <Button loading={acceptPay.isPending} onClick={() => acceptPay.mutate()}>Aceitar e receber pagamento</Button>
         <Button variant="outline" onClick={() => router.push(`/orders/${order.id}`)}>Pegar pagamento</Button>
-        <Button variant="outline" onClick={() => router.push(`/orders/${order.id}`)}>Editar pagamento</Button>
       </> : undefined}>
       {isLoading || !order ? <LoadingState /> : (
         <div className="space-y-4 text-sm">
