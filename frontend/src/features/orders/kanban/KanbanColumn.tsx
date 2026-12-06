@@ -3,7 +3,7 @@ import { OrderCard, type KanbanOrder } from './OrderCard';
 import { formatCurrency } from '@/lib/format';
 import type { KanbanColumn as KanbanColumnDef, KanbanStage } from './stages';
 
-export function KanbanColumn({ column, orders, onDropOrder, onAdvance, onReject, onReview }: { column: KanbanColumnDef; orders: KanbanOrder[]; onDropOrder: (orderId: string, stage: KanbanStage) => void; onAdvance: (orderId: string, next: KanbanStage) => void; onReject: (orderId: string) => void; onReview?: (orderId: string) => void }) {
+export function KanbanColumn({ column, orders, onDropOrder, onAdvance, onReject, onReview, onPayment }: { column: KanbanColumnDef; orders: KanbanOrder[]; onDropOrder: (orderId: string, stage: KanbanStage) => void; onAdvance: (orderId: string, next: KanbanStage) => void; onReject: (orderId: string) => void; onReview?: (orderId: string) => void; onPayment?: (orderId: string) => void }) {
   const Icon = column.icon;
   const columnTotal = orders.reduce((a, o) => a + (Number(o.total) || 0), 0); // sum of order values in this status
   return (
@@ -14,7 +14,7 @@ export function KanbanColumn({ column, orders, onDropOrder, onAdvance, onReject,
         <p className="mt-1 text-xs font-medium text-ink-muted">{formatCurrency(columnTotal)}</p>
       </div>
       <div className="flex-1 space-y-2 p-2">
-        {orders.length === 0 ? <p className="p-3 text-center text-xs text-ink-subtle">Vazio</p> : orders.map((o) => <OrderCard key={o.id} order={o} onAdvance={onAdvance} onReject={onReject} onReview={onReview} />)}
+        {orders.length === 0 ? <p className="p-3 text-center text-xs text-ink-subtle">Vazio</p> : orders.map((o) => <OrderCard key={o.id} order={o} onAdvance={onAdvance} onReject={onReject} onReview={onReview} onPayment={onPayment} />)}
       </div>
     </div>
   );

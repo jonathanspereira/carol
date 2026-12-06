@@ -28,7 +28,7 @@ function timeAgo(iso: string): string {
   return `há ${Math.floor(h / 24)} d`;
 }
 
-export function OrderCard({ order, onAdvance, onReject, onReview }: { order: KanbanOrder; onAdvance: (orderId: string, next: KanbanStage) => void; onReject: (orderId: string) => void; onReview?: (orderId: string) => void }) {
+export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: { order: KanbanOrder; onAdvance: (orderId: string, next: KanbanStage) => void; onReject: (orderId: string) => void; onReview?: (orderId: string) => void; onPayment?: (orderId: string) => void }) {
   const router = useRouter();
   const [showItems, setShowItems] = useState(false);
   const stage = stageForStatus(order.status as OrderStatus);
@@ -80,7 +80,7 @@ export function OrderCard({ order, onAdvance, onReject, onReview }: { order: Kan
           <Button size="sm" variant="outline" icon={<ArrowRight className="h-3 w-3" />} onClick={() => onAdvance(order.id, next)} aria-label="Avançar" title="Avançar" />
         ) : null}
         {!isAnalise && <Button size="sm" variant="outline" icon={<Eye className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Ver mais" title="Ver mais" />}
-        {!isAnalise && <Button size="sm" variant="outline" icon={<Wallet className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Pagamento" title="Pagamento" />}
+        {!isAnalise && <Button size="sm" variant="outline" icon={<Wallet className="h-3 w-3" />} onClick={() => onPayment?.(order.id)} aria-label="Pagamento" title="Pagamento" />}
         {/* Cancelar por último */}
         {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)} aria-label="Cancelar" title="Cancelar" />}
       </div>
