@@ -58,7 +58,7 @@ export function OrdersKanban({ search }: { search: string }) {
       <div className="flex gap-3 overflow-x-auto pb-4">
         {KANBAN_COLUMNS.map((col) => <KanbanColumn key={col.id} column={col} orders={orders.filter((o) => stageForStatus(o.status as OrderStatus) === col.id)} onDropOrder={onDropOrder} onAdvance={goStage} onReject={(id) => reject.mutate(id)} onReview={(id) => setReviewId(id)} onPayment={(id) => setPaymentId(id)} />)}
       </div>
-      <OrderReviewModal orderId={reviewId} open={!!reviewId} onClose={() => setReviewId(null)} />
+      <OrderReviewModal orderId={reviewId} open={!!reviewId} onClose={() => setReviewId(null)} onOpenPayment={(id) => setPaymentId(id)} />
       <PaymentModal orderId={paymentId} open={!!paymentId} onClose={() => setPaymentId(null)} />
     </>
   );

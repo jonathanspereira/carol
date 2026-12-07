@@ -27,20 +27,39 @@ const ORDER_STATUSES: OrderStatus[] = ['DRAFT','PENDING','CONFIRMED','IN_PREPARA
     if (order.status === 'CANCELLED') throw new BadRequestException('Pedido cancelado');
     if (dto.customerId) await this.prisma.customer.findFirstOrThrow({ where: { id: dto.customerId, companyId } });
 
-    // recompute totals from stored line items + updated order-level fields
-    let subtotal = new Decimal(0); let lineDiscounts = new Decimal(0); let additionsTotal = new Decimal(0);
-    for (const it of order.items) { subtotal = subtotal.plus(toDecimal(it.unitPrice).times(toDecimal(it.quantity))); lineDiscounts = lineDiscounts.plus(toDecimal(it.discount)); additionsTotal = additionsTotal.plus(toDecimal(it.additions)); }
+    let subtotal = new Decimal(0); let lineDiscounts = new Decimal(0); let additionsTotal = new Decimal(0); let costTotal = toDecimal(order.costTotal);
+
+    // ---- rebuild line items if provided ----
+    if (dto.items && dto.items.length) {
+      const newLines: Prisma.OrderItemCreateWithoutOrderInput[] = []; costTotal = new Decimal(0);
+      for (const item of dto.items) {
+        const priced = await this.priceItem(companyId, item);
+        const totals = this.pricing.computeLineTotal({ unitPrice: priced.unitPrice, quantity: item.quantity, discount: item.discount ?? 0, discountType: item.discountType ?? 'VALUE', additions: priced.additions.plus(item.additions ?? 0) });
+        costTotal = costTotal.plus(priced.unitCost.times(toDecimal(item.quantity)));
+        newLines.push({ companyId, name: priced.name, quantity: item.quantity, unitPrice: priced.unitPrice, unitCost: priced.unitCost, discount: totals.discount, additions: totals.additions, total: totals.lineTotal, product: item.productId ? { connect: { id: item.productId } } : undefined, variationId: item.variationId, halfAndHalf: item.halfAndHalf ?? false, secondFlavorProductId: item.secondFlavorProductId ?? null, customizationJson: (item.customization ?? undefined) as Prisma.InputJsonValue, notes: item.notes, snapshot: { create: { companyId, productId: item.productId ?? null, name: priced.name, salePrice: priced.unitPrice, cost: priced.unitCost } } });
+      }
+      await this.prisma.orderItem.deleteMany({ where: { orderId: id } }); // snapshot cascades
+      // recreate
+      for (const l of newLines) await this.prisma.orderItem.create({ data: { ...l, orderId: id, order: undefined, companyId } as Prisma.OrderItemUncheckedCreateInput });
+      // recompute aggregates from rebuilt lines in memory
+      for (const it of newLines) { /* placeholder */ }
+      const recreated = await this.prisma.orderItem.findMany({ where: { orderId: id } });
+      subtotal = new Decimal(0); lineDiscounts = new Decimal(0); additionsTotal = new Decimal(0);
+      for (const it of recreated) { subtotal = subtotal.plus(toDecimal(it.unitPrice).times(toDecimal(it.quantity))); lineDiscounts = lineDiscounts.plus(toDecimal(it.discount)); additionsTotal = additionsTotal.plus(toDecimal(it.additions)); }
+    } else {
+      for (const it of order.items) { subtotal = subtotal.plus(toDecimal(it.unitPrice).times(toDecimal(it.quantity))); lineDiscounts = lineDiscounts.plus(toDecimal(it.discount)); additionsTotal = additionsTotal.plus(toDecimal(it.additions)); }
+    }
     subtotal = money(subtotal);
     const deliveryFee = money(dto.deliveryFee ?? order.deliveryFee);
     let orderDiscountAmount = new Decimal(0);
     const providedDiscount = dto.orderDiscount;
-    if (providedDiscount !== undefined) { orderDiscountAmount = (dto.orderDiscountType === 'PERCENT') ? money(subtotal.times(toDecimal(providedDiscount).div(100))) : money(toDecimal(providedDiscount)); }
-    else orderDiscountAmount = money(order.discountTotal.minus(lineDiscounts)); // keep existing order-level discount
-    let discountTotal = money(lineDiscounts.plus(orderDiscountAmount));
+    if (providedDiscount !== undefined) orderDiscountAmount = (dto.orderDiscountType === 'PERCENT') ? money(subtotal.times(toDecimal(providedDiscount).div(100))) : money(toDecimal(providedDiscount));
+    else orderDiscountAmount = money(order.discountTotal.minus(lineDiscounts));
+    const discountTotal = money(lineDiscounts.plus(orderDiscountAmount));
     let total = money(subtotal.minus(discountTotal).plus(additionsTotal).plus(deliveryFee)); if (total.isNegative()) total = money(0);
-    const { profit } = this.pricing.computeProfit(total, order.costTotal);
+    const { profit } = this.pricing.computeProfit(total, costTotal);
 
-    await this.prisma.order.update({ where: { id }, data: { customerId: dto.customerId ?? order.customerId, orderType: dto.orderType === 'DELIVERY' ? 'DELIVERY' : dto.orderType === 'PICKUP' ? 'PICKUP' : order.orderType, notes: dto.notes ?? order.notes, deliveryInstructions: dto.deliveryInstructions ?? order.deliveryInstructions, subtotal, discountTotal, deliveryFee, total, profit } });
+    await this.prisma.order.update({ where: { id }, data: { customerId: dto.customerId ?? order.customerId, orderType: dto.orderType === 'DELIVERY' ? 'DELIVERY' : dto.orderType === 'PICKUP' ? 'PICKUP' : order.orderType, notes: dto.notes ?? order.notes, deliveryInstructions: dto.deliveryInstructions ?? order.deliveryInstructions, subtotal, discountTotal, deliveryFee, total, profit, costTotal: money(costTotal) } });
     await this.audit.record({ companyId, userId, action: 'order.edit', entityType: 'Order', entityId: id });
     return this.get(companyId, id);
   }
