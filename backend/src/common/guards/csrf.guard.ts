@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
@@ -17,6 +17,7 @@ export class CsrfGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<{ method: string; headers: Record<string, string | undefined>; cookies?: Record<string, string>; originalUrl?: string }>();
+    const logger = new Logger('CsrfGuard');
     if (SAFE_METHODS.includes(req.method)) return true;
     const authHeader = req.headers.authorization ?? req.headers.Authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) return true; // not cookie-authenticated
@@ -24,14 +25,10 @@ export class CsrfGuard implements CanActivate {
     const headerToken = req.headers[CSRF_HEADER];
     if (cookieToken && headerToken && cookieToken === headerToken) return true;
 
-    // @Public auth routes that don't rely on existing auth cookies still need CSRF on session-changing
-    // endpoints (login/register/refresh). Require token when it exists; allow first-time login w/o it.
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [context.getHandler(), context.getClass()]);
+    // All unsafe, non-Bearer requests require CSRF (incl. @Public login/register/refresh/logout/forgot/reset).
     const path = req.originalUrl ?? '';
-    const sessionEndpoint = /\/auth\/(login|register-company|refresh|logout)/.test(path);
-    if (isPublic && !sessionEndpoint) return true;
-    // login/register: no auth cookie yet; allow when no carol_access/refresh cookie present
-    if (isPublic && sessionEndpoint) { if (!req.cookies?.carol_access && !req.cookies?.carol_refresh) return true; }
+    const reason = !cookieToken ? 'CSRF_COOKIE_MISSING' : !headerToken ? 'CSRF_HEADER_MISSING' : cookieToken !== headerToken ? 'CSRF_MISMATCH' : 'CSRF_REJECTED';
+    logger.warn(`CSRF rejected ${req.method} ${path} reason=${reason} origin=${req.headers.origin ?? '-'}`);
     throw new ForbiddenException('CSRF token mismatch');
   }
 }

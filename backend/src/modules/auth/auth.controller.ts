@@ -8,6 +8,17 @@ function publicTokens(t: { accessToken: string; user: unknown }): { accessToken:
  const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 @ApiTags('auth') @Controller('auth') export class AuthController { constructor(private readonly auth: AuthService, private readonly config: ConfigService) {}
   @Public() @Post('register-company') async registerCompany(@Body() dto: RegisterCompanyDto, @Res({ passthrough: true }) res: Response) { const t = await this.auth.registerCompany(dto); this.setCookies(res, t.accessToken, t.refreshToken); return publicTokens(t); }
+  @Public()
+  @Get('csrf')
+  csrf(@Res({ passthrough: true }) res: Response) {
+    const token = randomCsrf();
+    const secure = this.config.get<boolean>('cookie.secure') ?? false;
+    const sameSite = this.config.get<'lax' | 'strict' | 'none'>('cookie.sameSite') ?? 'lax';
+    const domain = this.config.get<string>('cookie.domain');
+    res.cookie(CSRF_COOKIE, token, { httpOnly: false, secure, sameSite, path: '/', ...(domain && domain !== 'localhost' ? { domain } : {}) });
+    return { csrfToken: token }; // value handed to frontend for X-CSRF-Token; not a session secret
+  }
+
   @Public() @HttpCode(HttpStatus.OK) @Post('login') async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) { const t = await this.auth.login(dto, req.ip, req.headers['user-agent']); this.setCookies(res, t.accessToken, t.refreshToken); return publicTokens(t); }
   @Public() @HttpCode(HttpStatus.OK) @Post('refresh') async refresh(@Body('refreshToken') bodyToken: string | undefined, @Req() req: Request, @Res({ passthrough: true }) res: Response) { const c = (req as Request & { cookies?: Record<string, string> }).cookies; const token = bodyToken ?? c?.[REFRESH_COOKIE]; if (!token) throw new UnauthorizedException('Refresh token ausente'); const t = await this.auth.refresh(token, req.ip, req.headers['user-agent']); this.setCookies(res, t.accessToken, t.refreshToken); return publicTokens(t); }
   @HttpCode(HttpStatus.NO_CONTENT) @Post('logout') async logout(@Body('refreshToken') bodyToken: string | undefined, @Req() req: Request, @Res({ passthrough: true }) res: Response, @CurrentUser() user?: AuthUser) { const c = (req as Request & { cookies?: Record<string, string> }).cookies; await this.auth.logout(bodyToken ?? c?.[REFRESH_COOKIE] ?? '', user?.userId); res.clearCookie(ACCESS_COOKIE, { path: '/' }); res.clearCookie(REFRESH_COOKIE, { path: '/' }); res.clearCookie(CSRF_COOKIE, { path: '/' }); }
