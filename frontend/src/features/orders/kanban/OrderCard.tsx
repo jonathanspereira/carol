@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, Phone, Truck, Store, Banknote, ChevronDown, ChevronUp, XCircle, Search, ArrowRight, CreditCard, Eye, Wallet, Pencil } from 'lucide-react';
+import { Clock, Phone, Truck, Store, Banknote, ChevronDown, ChevronUp, XCircle, Search, ArrowRight, CreditCard, Eye, Wallet, Globe } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatDateTime } from '@/lib/format';
@@ -9,9 +9,9 @@ import { stageForStatus, nextStage, type OrderStatus, type KanbanStage } from '.
 
 export interface KanbanOrder {
   id: string; orderNumber: string; total: string; status: string; paymentStatus: string; createdAt: string;
-  orderType?: string; amountPaid?: string;
+  orderType?: string; source?: 'INTERNAL' | 'ONLINE'; amountPaid?: string;
   customer?: { name: string; phone?: string | null } | null;
-  payments?: { method: string; amount: string }[];
+  payments?: { method: string; amount: string; status?: string; changeFor?: string | null }[];
   items?: { id: string; name: string; quantity: string; total: string; unitPrice: string }[];
 }
 
@@ -56,6 +56,7 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
 
       {/* order type + payment method + troco + payment status */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {order.source === 'ONLINE' && <Badge tone="brand"><Globe className="mr-1 h-3 w-3" />Online</Badge>}
         <Badge tone="neutral">{order.orderType === 'DELIVERY' ? <Truck className="mr-1 h-3 w-3" /> : <Store className="mr-1 h-3 w-3" />}{orderType}</Badge>
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}

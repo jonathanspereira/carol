@@ -45,7 +45,29 @@ async function main(): Promise<void> {
   const ownerRole = await prisma.role.findFirst({ where: { companyId: company.id, slug: 'OWNER' } });
   if (ownerRole) await prisma.userRole.upsert({ where: { userId_roleId: { userId: owner.id, roleId: ownerRole.id } }, update: {}, create: { userId: owner.id, roleId: ownerRole.id } });
 
-  await prisma.companySettings.upsert({ where: { companyId: company.id }, update: {}, create: { companyId: company.id, businessName: company.name, orderNumberPrefix: 'PED' } });
+  await prisma.companySettings.upsert({
+    where: { companyId: company.id },
+    update: {},
+    create: {
+      companyId: company.id,
+      businessName: company.name,
+      orderNumberPrefix: 'PED',
+      publicMenuEnabled: true,
+      publicMenuSlug: 'padaria-aurora',
+      publicDescription: 'Pães artesanais, pizzas, doces e salgados feitos na hora.',
+      contactPhone: '(81) 99999-0000',
+      whatsappNumber: '5581999990000',
+      publicAddress: 'Rua das Flores, 120 - Centro, Recife/PE',
+      deliveryEnabled: true,
+      pickupEnabled: true,
+      minimumOrderAmount: '20.00',
+      defaultDeliveryFee: '6.00',
+      freeDeliveryThreshold: '80.00',
+      estimatedPrepMinutes: 35,
+      acceptingPublicOrders: true,
+      paymentMethodsJson: ['PIX', 'CASH', 'DEBIT_CARD', 'CREDIT_CARD'],
+    },
+  });
   await prisma.cashRegister.upsert({ where: { id: `${company.id}-main` }, update: {}, create: { id: `${company.id}-main`, companyId: company.id, name: 'Caixa Principal' } }).catch(async () => {
     const existing = await prisma.cashRegister.findFirst({ where: { companyId: company.id, name: 'Caixa Principal' } });
     if (!existing) await prisma.cashRegister.create({ data: { companyId: company.id, name: 'Caixa Principal' } });
@@ -69,11 +91,57 @@ async function main(): Promise<void> {
 
   // sample products
   const pizzaCat = await prisma.category.findFirst({ where: { companyId: company.id, name: 'Pizzas' } });
-  const pizza = await prisma.product.create({ data: { companyId: company.id, categoryId: pizzaCat?.id, name: 'Pizza Margherita', salePrice: '35.00', costPrice: '12.00', supportsHalfAndHalf: true, active: true, available: true } }).catch(() => null);
-  if (pizza) await prisma.productVariation.createMany({ data: [
-    { companyId: company.id, productId: pizza.id, name: 'Tamanho', value: 'Pequena', priceDelta: '-5.00' },
-    { companyId: company.id, productId: pizza.id, name: 'Tamanho', value: 'Grande', priceDelta: '10.00' }
-  ] }).catch(() => undefined);
+  const pizza = await prisma.product.create({ data: { companyId: company.id, categoryId: pizzaCat?.id, name: 'Pizza Margherita', description: 'Molho de tomate artesanal, mussarela e manjericão fresco.', salePrice: '35.00', costPrice: '12.00', supportsHalfAndHalf: true, active: true, available: true } }).catch(() => null);
+  if (pizza) {
+    await prisma.productVariation.createMany({ data: [
+      { companyId: company.id, productId: pizza.id, name: 'Tamanho', value: 'Pequena', priceDelta: '-5.00' },
+      { companyId: company.id, productId: pizza.id, name: 'Tamanho', value: 'Grande', priceDelta: '10.00' }
+    ] }).catch(() => undefined);
+    await prisma.productOption.create({
+      data: {
+        companyId: company.id,
+        productId: pizza.id,
+        name: 'Borda Recheada',
+        type: 'CUSTOMIZATION',
+        required: false,
+        minSelect: 0,
+        maxSelect: 1,
+        valuesJson: [
+          { value: 'Catupiry', priceDelta: '8.00', costDelta: '2.50' },
+          { value: 'Cheddar', priceDelta: '8.00', costDelta: '2.50' },
+        ],
+      },
+    }).catch(() => undefined);
+  }
+  const pizza2 = await prisma.product.create({ data: { companyId: company.id, categoryId: pizzaCat?.id, name: 'Pizza Calabresa', description: 'Calabresa fatiada, cebola roxa e mussarela.', salePrice: '39.00', costPrice: '13.50', supportsHalfAndHalf: true, active: true, available: true } }).catch(() => null);
+  if (pizza2) {
+    await prisma.productVariation.createMany({ data: [
+      { companyId: company.id, productId: pizza2.id, name: 'Tamanho', value: 'Pequena', priceDelta: '-5.00' },
+      { companyId: company.id, productId: pizza2.id, name: 'Tamanho', value: 'Grande', priceDelta: '10.00' }
+    ] }).catch(() => undefined);
+  }
+  const drinkCat = await prisma.category.findFirst({ where: { companyId: company.id, name: 'Bebidas' } });
+  const soda = await prisma.product.create({ data: { companyId: company.id, categoryId: drinkCat?.id, name: 'Refrigerante Lata 350ml', description: 'Gelado, sabores variados.', salePrice: '7.00', costPrice: '2.80', active: true, available: true } }).catch(() => null);
+  if (pizza && soda) {
+    const existingCombo = await prisma.combo.findFirst({ where: { companyId: company.id, name: 'Combo Pizza + Refri' } });
+    if (!existingCombo) {
+      await prisma.combo.create({
+        data: {
+          companyId: company.id,
+          name: 'Combo Pizza + Refri',
+          description: '1 Pizza Margherita + 1 Refrigerante Lata 350ml com preço especial.',
+          comboPrice: '38.00',
+          active: true,
+          items: {
+            create: [
+              { companyId: company.id, productId: pizza.id, quantity: 1, optional: false },
+              { companyId: company.id, productId: soda.id, quantity: 1, optional: false },
+            ],
+          },
+        },
+      }).catch(() => undefined);
+    }
+  }
 
   // card fee configs
   const feeRules = [

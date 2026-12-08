@@ -1,15 +1,229 @@
-import { Body, Controller, Delete, Get, Module, Param, Patch, Post, Query } from '@nestjs/common'; import { ApiTags } from '@nestjs/swagger'; import { IsBoolean, IsNumber, IsOptional, IsString } from 'class-validator'; import { Type } from 'class-transformer'; import { PrismaService } from '../../database/prisma.service'; import { CurrentTenant } from '../../common/decorators/current-user.decorator'; import { RequirePermissions } from '../../common/decorators/permissions.decorator'; import { normalizePagination, buildPaginated } from '../../common/utils/pagination'; import { PricingModule } from '../pricing/pricing.module'; import { ProductsService } from './products.service';
-class ProductDto { @IsString() name!: string; @IsOptional() @IsString() description?: string; @IsOptional() @IsString() categoryId?: string; @IsOptional() @IsString() imageUrl?: string; @IsOptional() @IsString() sku?: string; @IsOptional() @IsString() barcode?: string; @IsNumber() @Type(() => Number) salePrice!: number; @IsOptional() @IsNumber() @Type(() => Number) costPrice?: number; @IsOptional() @IsBoolean() active?: boolean; @IsOptional() @IsBoolean() available?: boolean; @IsOptional() @IsBoolean() trackStock?: boolean; @IsOptional() @IsBoolean() supportsHalfAndHalf?: boolean; @IsOptional() @IsBoolean() allowsAddons?: boolean; @IsOptional() @IsNumber() @Type(() => Number) profitMarginPercent?: number; }
-@ApiTags('products') @Controller('products') class ProductsController { constructor(private readonly prisma: PrismaService, private readonly products: ProductsService) {}
-  @Get() @RequirePermissions('products.view') async list(@CurrentTenant() companyId: string, @Query() q: { page?: string; pageSize?: string; search?: string; categoryId?: string; active?: string }) { const { page, pageSize } = normalizePagination({ page: Number(q.page), pageSize: Number(q.pageSize) }); const where = { companyId, deletedAt: null, ...(q.categoryId ? { categoryId: q.categoryId } : {}), ...(q.active !== undefined ? { active: q.active === 'true' } : {}), ...(q.search ? { OR: [{ name: { contains: q.search, mode: 'insensitive' as const } }, { sku: { contains: q.search } }, { barcode: { contains: q.search } }] } : {}) }; const [data, total] = await this.prisma.$transaction([this.prisma.product.findMany({ where, skip: (page - 1) * pageSize, take: pageSize, orderBy: { name: 'asc' }, include: { category: true, variations: true } }), this.prisma.product.count({ where })]); return buildPaginated(data, total, page, pageSize); }
-  @Get(':id') @RequirePermissions('products.view') get(@CurrentTenant() companyId: string, @Param('id') id: string) { return this.prisma.product.findFirstOrThrow({ where: { id, companyId, deletedAt: null }, include: { category: true, variations: true, options: true, recipe: { include: { items: true } } } }); }
-  @Post() @RequirePermissions('products.create') async create(@CurrentTenant() companyId: string, @Body() dto: ProductDto) { const product = await this.prisma.product.create({ data: { companyId, ...dto, salePrice: dto.salePrice, costPrice: dto.costPrice ?? 0 } }); await this.products.recomputeCost(companyId, product.id); return this.prisma.product.findUniqueOrThrow({ where: { id: product.id } }); }
-  @Patch(':id') @RequirePermissions('products.edit') async update(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() dto: Partial<ProductDto>) { await this.prisma.product.findFirstOrThrow({ where: { id, companyId, deletedAt: null } }); await this.prisma.product.update({ where: { id }, data: { ...dto } }); await this.products.recomputeCost(companyId, id); return this.prisma.product.findUniqueOrThrow({ where: { id } }); }
+import { Body, Controller, Delete, Get, Module, Param, Patch, Post, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { PrismaService } from '../../database/prisma.service';
+import { CurrentTenant } from '../../common/decorators/current-user.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
+import { normalizePagination, buildPaginated } from '../../common/utils/pagination';
+import { PricingModule } from '../pricing/pricing.module';
+import { ProductsService } from './products.service';
 
-  @Post(':id/options') @RequirePermissions('products.edit') async addOption(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() body: { name: string; type?: string; priceDelta?: number; costDelta?: number; valuesJson?: unknown; required?: boolean }) {
-    await this.prisma.product.findFirstOrThrow({ where: { id, companyId, deletedAt: null } });
-    const option = await this.prisma.productOption.create({ data: { companyId, productId: id, name: body.name, type: (body.type as never) ?? 'ADDON', priceDelta: body.priceDelta ?? 0, costDelta: body.costDelta ?? 0, valuesJson: (body.valuesJson ?? undefined) as never, required: body.required ?? false } });
-    await this.products.recomputeCost(companyId, id); return option;
+class ProductDto {
+  @IsString() name!: string;
+  @IsOptional() @IsString() description?: string | null;
+  @IsOptional() @IsString() categoryId?: string | null;
+  @IsOptional() @IsString() imageUrl?: string | null;
+  @IsOptional() @IsString() sku?: string | null;
+  @IsOptional() @IsString() barcode?: string | null;
+  @IsNumber() @Type(() => Number) salePrice!: number;
+  @IsOptional() @IsNumber() @Type(() => Number) costPrice?: number;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @IsBoolean() available?: boolean;
+  @IsOptional() @IsBoolean() trackStock?: boolean;
+  @IsOptional() @IsBoolean() supportsHalfAndHalf?: boolean;
+  @IsOptional() @IsBoolean() allowsAddons?: boolean;
+  @IsOptional() @IsNumber() @Type(() => Number) profitMarginPercent?: number;
+}
+
+class ProductVariationDto {
+  @IsString() name!: string;
+  @IsString() value!: string;
+  @IsOptional() @IsString() sku?: string;
+  @IsOptional() @IsNumber() @Type(() => Number) priceDelta?: number;
+  @IsOptional() @IsNumber() @Type(() => Number) costDelta?: number;
+  @IsOptional() @IsBoolean() active?: boolean;
+}
+
+class ProductOptionDto {
+  @IsString() name!: string;
+  @IsOptional() @IsString() type?: string;
+  @IsOptional() @IsNumber() @Type(() => Number) priceDelta?: number;
+  @IsOptional() @IsNumber() @Type(() => Number) costDelta?: number;
+  @IsOptional() valuesJson?: unknown;
+  @IsOptional() @IsString() addonProductId?: string | null;
+  @IsOptional() @IsBoolean() required?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Type(() => Number) minSelect?: number;
+  @IsOptional() @IsInt() @Min(1) @Type(() => Number) maxSelect?: number;
+  @IsOptional() @IsBoolean() active?: boolean;
+}
+
+@ApiTags('products')
+@Controller('products')
+class ProductsController {
+  constructor(private readonly prisma: PrismaService, private readonly products: ProductsService) {}
+
+  @Get()
+  @RequirePermissions('products.view')
+  async list(
+    @CurrentTenant() companyId: string,
+    @Query() q: { page?: string; pageSize?: string; search?: string; categoryId?: string; active?: string },
+  ) {
+    const { page, pageSize } = normalizePagination({ page: Number(q.page), pageSize: Number(q.pageSize) });
+    const where = {
+      companyId,
+      deletedAt: null,
+      ...(q.categoryId ? { categoryId: q.categoryId } : {}),
+      ...(q.active !== undefined ? { active: q.active === 'true' } : {}),
+      ...(q.search
+        ? {
+            OR: [
+              { name: { contains: q.search, mode: 'insensitive' as const } },
+              { sku: { contains: q.search } },
+              { barcode: { contains: q.search } },
+            ],
+          }
+        : {}),
+    };
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        orderBy: { name: 'asc' },
+        include: { category: true, variations: true, options: true },
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    return buildPaginated(data, total, page, pageSize);
   }
-  @Delete(':id') @RequirePermissions('products.delete') async remove(@CurrentTenant() companyId: string, @Param('id') id: string) { await this.prisma.product.findFirstOrThrow({ where: { id, companyId } }); await this.prisma.product.update({ where: { id }, data: { deletedAt: new Date(), active: false } }); return { id, deleted: true }; } }
-@Module({ imports: [PricingModule], controllers: [ProductsController], providers: [ProductsService], exports: [ProductsService] }) export class ProductsModule {}
+
+  @Get(':id')
+  @RequirePermissions('products.view')
+  get(@CurrentTenant() companyId: string, @Param('id') id: string) {
+    return this.prisma.product.findFirstOrThrow({
+      where: { id, companyId, deletedAt: null },
+      include: { category: true, variations: true, options: true, recipe: { include: { items: true } } },
+    });
+  }
+
+  @Post()
+  @RequirePermissions('products.create')
+  async create(@CurrentTenant() companyId: string, @Body() dto: ProductDto) {
+    if (dto.categoryId) {
+      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
+    }
+    const product = await this.prisma.product.create({
+      data: { companyId, ...dto, salePrice: dto.salePrice, costPrice: dto.costPrice ?? 0 },
+    });
+    await this.products.recomputeCost(companyId, product.id);
+    return this.prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  }
+
+  @Patch(':id')
+  @RequirePermissions('products.edit')
+  async update(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() dto: Partial<ProductDto>) {
+    await this.prisma.product.findFirstOrThrow({ where: { id, companyId, deletedAt: null } });
+    if (dto.categoryId) {
+      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
+    }
+    await this.prisma.product.update({ where: { id }, data: { ...dto } });
+    await this.products.recomputeCost(companyId, id);
+    return this.prisma.product.findUniqueOrThrow({
+      where: { id },
+      include: { category: true, variations: true, options: true, recipe: { include: { items: true } } },
+    });
+  }
+
+  @Post(':id/variations')
+  @RequirePermissions('products.edit')
+  async addVariation(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() body: ProductVariationDto) {
+    await this.prisma.product.findFirstOrThrow({ where: { id, companyId, deletedAt: null } });
+    return this.prisma.productVariation.create({
+      data: {
+        companyId,
+        productId: id,
+        name: body.name,
+        value: body.value,
+        sku: body.sku,
+        priceDelta: body.priceDelta ?? 0,
+        costDelta: body.costDelta ?? 0,
+        active: body.active ?? true,
+      },
+    });
+  }
+
+  @Delete(':id/variations/:variationId')
+  @RequirePermissions('products.edit')
+  async removeVariation(
+    @CurrentTenant() companyId: string,
+    @Param('id') id: string,
+    @Param('variationId') variationId: string,
+  ) {
+    await this.prisma.productVariation.findFirstOrThrow({ where: { id: variationId, productId: id, companyId } });
+    await this.prisma.productVariation.delete({ where: { id: variationId } });
+    return { id: variationId, deleted: true };
+  }
+
+  @Post(':id/options')
+  @RequirePermissions('products.edit')
+  async addOption(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() body: ProductOptionDto) {
+    await this.prisma.product.findFirstOrThrow({ where: { id, companyId, deletedAt: null } });
+    const option = await this.prisma.productOption.create({
+      data: {
+        companyId,
+        productId: id,
+        name: body.name,
+        type: (body.type as never) ?? 'ADDON',
+        priceDelta: body.priceDelta ?? 0,
+        costDelta: body.costDelta ?? 0,
+        valuesJson: (body.valuesJson ?? undefined) as never,
+        addonProductId: body.addonProductId ?? null,
+        required: body.required ?? false,
+        minSelect: body.minSelect ?? (body.required ? 1 : 0),
+        maxSelect: body.maxSelect ?? 1,
+        active: body.active ?? true,
+      },
+    });
+    await this.products.recomputeCost(companyId, id);
+    return option;
+  }
+
+  @Patch(':id/options/:optionId')
+  @RequirePermissions('products.edit')
+  async updateOption(
+    @CurrentTenant() companyId: string,
+    @Param('id') id: string,
+    @Param('optionId') optionId: string,
+    @Body() body: Partial<ProductOptionDto>,
+  ) {
+    await this.prisma.productOption.findFirstOrThrow({ where: { id: optionId, productId: id, companyId } });
+    return this.prisma.productOption.update({
+      where: { id: optionId },
+      data: {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.type !== undefined ? { type: body.type as never } : {}),
+        ...(body.priceDelta !== undefined ? { priceDelta: body.priceDelta } : {}),
+        ...(body.costDelta !== undefined ? { costDelta: body.costDelta } : {}),
+        ...(body.valuesJson !== undefined ? { valuesJson: body.valuesJson as never } : {}),
+        ...(body.required !== undefined ? { required: body.required } : {}),
+        ...(body.minSelect !== undefined ? { minSelect: body.minSelect } : {}),
+        ...(body.maxSelect !== undefined ? { maxSelect: body.maxSelect } : {}),
+        ...(body.active !== undefined ? { active: body.active } : {}),
+      },
+    });
+  }
+
+  @Delete(':id/options/:optionId')
+  @RequirePermissions('products.edit')
+  async removeOption(
+    @CurrentTenant() companyId: string,
+    @Param('id') id: string,
+    @Param('optionId') optionId: string,
+  ) {
+    await this.prisma.productOption.findFirstOrThrow({ where: { id: optionId, productId: id, companyId } });
+    await this.prisma.productOption.delete({ where: { id: optionId } });
+    return { id: optionId, deleted: true };
+  }
+
+  @Delete(':id')
+  @RequirePermissions('products.delete')
+  async remove(@CurrentTenant() companyId: string, @Param('id') id: string) {
+    await this.prisma.product.findFirstOrThrow({ where: { id, companyId } });
+    await this.prisma.product.update({ where: { id }, data: { deletedAt: new Date(), active: false } });
+    return { id, deleted: true };
+  }
+}
+
+@Module({ imports: [PricingModule], controllers: [ProductsController], providers: [ProductsService], exports: [ProductsService] })
+export class ProductsModule {}

@@ -20,10 +20,12 @@ const TYPE_PT: Record<string, string> = { PICKUP: 'Retirada', DELIVERY: 'Entrega
 
 interface OrderItem { id: string; name: string; quantity: string; unitPrice: string; total: string; productId?: string | null; discount?: string; }
 interface FullOrder {
-  id: string; orderNumber: string; status: string; paymentStatus: string; orderType: string; createdAt: string;
+  id: string; orderNumber: string; status: string; paymentStatus: string; orderType: string; source?: 'INTERNAL' | 'ONLINE'; createdAt: string;
   subtotal: string; discountTotal: string; additionsTotal?: string; deliveryFee: string; total: string; amountPaid: string; amountRefunded?: string; notes?: string | null;
+  deliveryAddressJson?: { street?: string; number?: string; neighborhood?: string; complement?: string; reference?: string } | null;
+  deliveryInstructions?: string | null;
   customerId?: string | null; customer?: { name: string; phone?: string | null } | null;
-  items: OrderItem[]; payments: { id: string; method: string; amount: string; feeAmount?: string; netAmount?: string }[];
+  items: OrderItem[]; payments: { id: string; method: string; amount: string; status?: string; changeFor?: string | null; feeAmount?: string; netAmount?: string }[];
 }
 interface EditItem { productId: string; name?: string; salePrice?: string; quantity: number; }
 
@@ -66,10 +68,34 @@ export function OrderReviewModal({ orderId, open, onClose, onOpenPayment }: { or
       </>}
     </> : undefined}>
     {isLoading || !order ? <LoadingState /> : <div className="space-y-4 text-sm">
-      <div className="flex flex-wrap gap-2"><Badge tone="info">{order.status}</Badge><Badge tone={order.paymentStatus === 'PAID' ? 'success' : 'warning'}>{PAY_PT[order.paymentStatus] ?? order.paymentStatus}</Badge><Badge tone="neutral">{TYPE_PT[order.orderType] ?? order.orderType}</Badge></div>
+      <div className="flex flex-wrap gap-2">
+        {order.source === 'ONLINE' && <Badge tone="brand">Cardápio Online</Badge>}
+        <Badge tone="info">{order.status}</Badge>
+        <Badge tone={order.paymentStatus === 'PAID' ? 'success' : 'warning'}>{PAY_PT[order.paymentStatus] ?? order.paymentStatus}</Badge>
+        <Badge tone="neutral">{TYPE_PT[order.orderType] ?? order.orderType}</Badge>
+      </div>
 
       {editMode ? <div className="space-y-2"><CustomerSelector value={customerId} onChange={setCustomerId} /></div> : <Row label="Cliente" value={order.customer?.name ?? 'Balcão'} />}
-      <Row label="Telefone" value={order.customer?.phone ?? '—'} /><Row label="Forma de pagamento" value={methods} />
+      <Row label="Telefone" value={order.customer?.phone ?? '—'} />
+      <Row label="Forma de pagamento" value={methods} />
+      {order.payments.some((p) => p.changeFor) && (
+        <Row label="Troco solicitado" value={`Para ${formatCurrency(order.payments.find((p) => p.changeFor)?.changeFor ?? 0)}`} />
+      )}
+      {order.orderType === 'DELIVERY' && order.deliveryAddressJson?.street && (
+        <div className="rounded-md bg-surface-muted p-2 text-xs text-ink-muted">
+          <span className="font-medium text-ink">Endereço:</span>{' '}
+          {[
+            order.deliveryAddressJson.street,
+            order.deliveryAddressJson.number,
+            order.deliveryAddressJson.neighborhood,
+            order.deliveryAddressJson.complement,
+            order.deliveryAddressJson.reference,
+          ]
+            .filter(Boolean)
+            .join(', ')}
+          {order.deliveryInstructions && <p className="mt-1">Instruções: {order.deliveryInstructions}</p>}
+        </div>
+      )}
 
       <div><p className="mb-1 text-xs font-semibold uppercase text-ink-muted">Itens</p>
         {editMode ? <div className="space-y-2">

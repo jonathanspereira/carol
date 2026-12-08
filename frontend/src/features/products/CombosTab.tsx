@@ -1,10 +1,212 @@
 'use client';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
-import { formatCurrency } from '@/lib/format';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
+import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/Textarea';
+import { Switch } from '@/components/ui/Switch';
+import { Select } from '@/components/ui/Select';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
 import { DataTable } from '@/components/ui/DataTable';
+import { RequirePermission } from '@/components/shared/RequirePermission';
+import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/api';
+import { formatCurrency } from '@/lib/format';
 
-interface Combo{id:string;name:string;comboPrice?:string;active:boolean;items?:unknown[];}
-export function CombosTab(){const{data,isLoading,isError}=useQuery({queryKey:['combos'],queryFn:()=>api.get<Combo[]|{data:Combo[]}>('/combos').then((r)=>Array.isArray(r)?r:r.data)});const rows=data??[];if(isLoading)return <LoadingState/>;if(isError)return <ErrorState/>;if(!rows.length)return <EmptyState title="Nenhum combo"/>;return <DataTable rowKey={(c)=>c.id} data={rows} columns={[{key:'name',header:'Combo'},{key:'comboPrice',header:'Preço',render:(c)=>c.comboPrice?formatCurrency(c.comboPrice):'—'},{key:'items',header:'Itens',render:(c)=>c.items?.length??0},{key:'active',header:'Status',render:(c)=>c.active?<Badge tone="success">Ativo</Badge>:<Badge tone="neutral">Inativo</Badge>}]}/>;}
+interface ComboItemRow {
+  productId: string;
+  quantity: number;
+  optional: boolean;
+  product?: { id: string; name: string };
+}
+interface Combo {
+  id: string;
+  name: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  comboPrice?: string | null;
+  discountPercent?: string;
+  active: boolean;
+  items?: ComboItemRow[];
+}
+interface Product {
+  id: string;
+  name: string;
+  salePrice: string;
+}
+
+export function CombosTab() {
+  const qc = useQueryClient();
+  const { success, error } = useToast();
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [comboPrice, setComboPrice] = useState('');
+  const [discountPercent, setDiscountPercent] = useState('0');
+  const [active, setActive] = useState(true);
+  const [items, setItems] = useState<ComboItemRow[]>([]);
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['combos'],
+    queryFn: () => api.get<Combo[] | { data: Combo[] }>('/combos').then((r) => (Array.isArray(r) ? r : r.data)),
+  });
+  const { data: products = [] } = useQuery({
+    queryKey: ['products'],
+    enabled: open,
+    queryFn: () =>
+      api.get<{ data: Product[] } | Product[]>('/products?pageSize=100').then((r) => (Array.isArray(r) ? r : r.data)),
+  });
+
+  const saveCombo = useMutation({
+    mutationFn: () => {
+      const payload = {
+        name: name.trim(),
+        description: description.trim() || null,
+        imageUrl: imageUrl.trim() || null,
+        comboPrice: comboPrice.trim() ? Number(comboPrice) : null,
+        discountPercent: Number(discountPercent) || 0,
+        active,
+        items: items.filter((i) => i.productId).map((i) => ({ productId: i.productId, quantity: Number(i.quantity) || 1, optional: !!i.optional })),
+      };
+      return editingId ? api.put(`/combos/${editingId}`, payload) : api.post('/combos', payload);
+    },
+    onSuccess: () => {
+      success('Combo salvo!');
+      qc.invalidateQueries({ queryKey: ['combos'] });
+      setOpen(false);
+    },
+    onError: (e) => error(e instanceof Error ? e.message : 'Erro ao salvar combo'),
+  });
+
+  const openNew = () => {
+    setEditingId(null);
+    setName('');
+    setDescription('');
+    setImageUrl('');
+    setComboPrice('');
+    setDiscountPercent('0');
+    setActive(true);
+    setItems([{ productId: '', quantity: 1, optional: false }]);
+    setOpen(true);
+  };
+
+  const openEdit = (c: Combo) => {
+    setEditingId(c.id);
+    setName(c.name);
+    setDescription(c.description ?? '');
+    setImageUrl(c.imageUrl ?? '');
+    setComboPrice(c.comboPrice ?? '');
+    setDiscountPercent(String(c.discountPercent ?? '0'));
+    setActive(c.active);
+    setItems(
+      (c.items ?? []).map((i) => ({
+        productId: i.productId,
+        quantity: Number(i.quantity) || 1,
+        optional: !!i.optional,
+      })),
+    );
+    setOpen(true);
+  };
+
+  const rows = data ?? [];
+  return (
+    <>
+      <div className="mb-3 flex justify-end">
+        <RequirePermission permission="combos.manage">
+          <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={openNew}>
+            Novo combo
+          </Button>
+        </RequirePermission>
+      </div>
+      {isLoading ? (
+        <LoadingState />
+      ) : isError ? (
+        <ErrorState />
+      ) : !rows.length ? (
+        <EmptyState title="Nenhum combo" />
+      ) : (
+        <DataTable
+          rowKey={(c) => c.id}
+          data={rows}
+          onRowClick={openEdit}
+          columns={[
+            { key: 'name', header: 'Combo' },
+            { key: 'comboPrice', header: 'Preço', render: (c) => (c.comboPrice ? formatCurrency(c.comboPrice) : `${c.discountPercent ?? 0}% desc.`) },
+            { key: 'items', header: 'Itens', render: (c) => c.items?.length ?? 0 },
+            { key: 'active', header: 'Status', render: (c) => (c.active ? <Badge tone="success">Ativo</Badge> : <Badge tone="neutral">Inativo</Badge>) },
+          ]}
+        />
+      )}
+
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={editingId ? `Editar combo · ${name}` : 'Novo combo'}
+        className="max-w-2xl"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
+            <Button loading={saveCombo.isPending} onClick={() => saveCombo.mutate()} disabled={!name.trim() || !items.some((i) => i.productId)}>
+              Salvar combo
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input label="Nome do combo" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input label="Preço fixo (R$, opcional)" type="number" step="0.01" value={comboPrice} onChange={(e) => setComboPrice(e.target.value)} />
+            <Input label="Desconto (% se sem preço fixo)" type="number" step="0.01" value={discountPercent} onChange={(e) => setDiscountPercent(e.target.value)} />
+            <Input label="URL da imagem" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
+            <div className="sm:col-span-2">
+              <Textarea label="Descrição" value={description} onChange={(e) => setDescription(e.target.value)} />
+            </div>
+          </div>
+          <Switch label="Combo ativo no cardápio" checked={active} onCheckedChange={setActive} />
+
+          <div className="space-y-2 border-t border-line pt-3">
+            <p className="text-xs font-semibold uppercase text-ink-muted">Itens do combo</p>
+            {items.map((it, idx) => (
+              <div key={idx} className="grid grid-cols-[1fr_80px_auto_auto] items-end gap-2">
+                <Select
+                  label="Produto"
+                  value={it.productId}
+                  onChange={(e) => setItems((arr) => arr.map((x, i) => (i === idx ? { ...x, productId: e.target.value } : x)))}
+                  options={[{ value: '', label: 'Selecione...' }, ...products.map((p) => ({ value: p.id, label: `${p.name} (${formatCurrency(p.salePrice)})` }))]}
+                />
+                <Input
+                  label="Qtd"
+                  type="number"
+                  min={1}
+                  value={it.quantity}
+                  onChange={(e) => setItems((arr) => arr.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))}
+                />
+                <label className="flex h-10 items-center gap-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={it.optional}
+                    onChange={(e) => setItems((arr) => arr.map((x, i) => (i === idx ? { ...x, optional: e.target.checked } : x)))}
+                  />
+                  Opcional
+                </label>
+                <Button size="sm" variant="outline" onClick={() => setItems((arr) => arr.filter((_, i) => i !== idx))} disabled={items.length === 1}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+            <Button size="sm" variant="outline" onClick={() => setItems((arr) => [...arr, { productId: '', quantity: 1, optional: false }])}>
+              + Adicionar item
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}

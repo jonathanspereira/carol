@@ -1,4 +1,55 @@
-import { IsArray, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, ValidateNested } from 'class-validator'; import { Type } from 'class-transformer';
-export class OrderItemDto { @IsOptional() @IsString() productId?: string; @IsOptional() @IsEnum(['VALUE','PERCENT']) discountType?: 'VALUE'|'PERCENT'; @IsOptional() @IsString() variationId?: string; @IsOptional() @IsString() name?: string; @IsNumber() @Type(() => Number) quantity!: number; @IsOptional() @IsNumber() @Type(() => Number) discount?: number; @IsOptional() @IsNumber() @Type(() => Number) additions?: number; @IsOptional() @IsBoolean() halfAndHalf?: boolean; @IsOptional() @IsString() secondFlavorProductId?: string; @IsOptional() customization?: unknown; @IsOptional() @IsString() notes?: string; }
-export class CreateOrderDto { @IsOptional() @IsString() customerId?: string; @IsOptional() @IsString() orderType?: 'DELIVERY' | 'PICKUP'; @IsOptional() @IsNumber() @Type(() => Number) orderDiscount?: number; @IsOptional() @IsEnum(['VALUE','PERCENT']) orderDiscountType?: 'VALUE'|'PERCENT'; @IsOptional() @IsNumber() @Type(() => Number) deliveryFee?: number; @IsOptional() @IsString() notes?: string; @IsOptional() @IsString() deliveryInstructions?: string; @IsOptional() deliveryAddress?: unknown; @IsOptional() @IsString() estimatedDeliveryAt?: string; @IsOptional() @IsString() cashSessionId?: string; @IsOptional() @IsString() idempotencyKey?: string; @IsOptional() @IsString() status?: string; @IsArray() @ValidateNested({ each: true }) @Type(() => OrderItemDto) items!: OrderItemDto[]; }
-export class UpdateOrderStatusDto { @IsString() status!: string; }
+import { IsArray, IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+
+export class SelectedProductOptionDto {
+  @IsString() optionId!: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) values?: string[];
+  @IsOptional() @IsInt() @Min(1) @Type(() => Number) quantity?: number;
+}
+
+export class ComboItemCustomizationDto {
+  @IsString() productId!: string;
+  @IsOptional() @IsString() variationId?: string;
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => SelectedProductOptionDto)
+  selectedOptions?: SelectedProductOptionDto[];
+}
+
+export class OrderItemDto {
+  @IsOptional() @IsString() productId?: string;
+  @IsOptional() @IsString() comboId?: string;
+  @IsOptional() @IsEnum(['VALUE', 'PERCENT']) discountType?: 'VALUE' | 'PERCENT';
+  @IsOptional() @IsString() variationId?: string;
+  @IsOptional() @IsString() name?: string;
+  @IsNumber() @Min(0.001) @Type(() => Number) quantity!: number;
+  @IsOptional() @IsNumber() @Min(0) @Type(() => Number) discount?: number;
+  @IsOptional() @IsNumber() @Min(0) @Type(() => Number) additions?: number;
+  @IsOptional() @IsBoolean() halfAndHalf?: boolean;
+  @IsOptional() @IsString() secondFlavorProductId?: string;
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => SelectedProductOptionDto)
+  selectedOptions?: SelectedProductOptionDto[];
+  @IsOptional() @IsArray() @IsString({ each: true }) comboSelectedProductIds?: string[];
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => ComboItemCustomizationDto)
+  comboItemCustomizations?: ComboItemCustomizationDto[];
+  @IsOptional() customization?: unknown;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
+export class CreateOrderDto {
+  @IsOptional() @IsString() customerId?: string;
+  @IsOptional() @IsString() orderType?: 'DELIVERY' | 'PICKUP';
+  @IsOptional() @IsNumber() @Min(0) @Type(() => Number) orderDiscount?: number;
+  @IsOptional() @IsEnum(['VALUE', 'PERCENT']) orderDiscountType?: 'VALUE' | 'PERCENT';
+  @IsOptional() @IsNumber() @Min(0) @Type(() => Number) deliveryFee?: number;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @IsOptional() @IsString() @MaxLength(500) deliveryInstructions?: string;
+  @IsOptional() deliveryAddress?: unknown;
+  @IsOptional() @IsString() estimatedDeliveryAt?: string;
+  @IsOptional() @IsString() cashSessionId?: string;
+  @IsOptional() @IsString() idempotencyKey?: string;
+  @IsOptional() @IsString() status?: string;
+  @IsArray() @ValidateNested({ each: true }) @Type(() => OrderItemDto) items!: OrderItemDto[];
+}
+
+export class UpdateOrderStatusDto {
+  @IsString() status!: string;
+}

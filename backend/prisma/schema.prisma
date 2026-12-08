@@ -56,6 +56,11 @@ enum OrderType {
   PICKUP
 }
 
+enum OrderSource {
+  INTERNAL
+  ONLINE
+}
+
 enum DeliveryStatus {
   PENDING
   ASSIGNED
@@ -315,6 +320,22 @@ model CompanySettings {
   // Inventory policy
   deductInventoryOnStatus OrderStatus @default(CONFIRMED)
   allowNegativeStock      Boolean     @default(false)
+
+  // Public online menu
+  publicMenuEnabled     Boolean  @default(false)
+  publicMenuSlug        String?  @unique
+  bannerUrl             String?
+  publicDescription     String?
+  contactPhone          String?
+  whatsappNumber        String?
+  publicAddress         String?
+  deliveryEnabled       Boolean  @default(true)
+  pickupEnabled         Boolean  @default(true)
+  minimumOrderAmount    Decimal  @default(0) @db.Decimal(14, 2)
+  defaultDeliveryFee    Decimal  @default(0) @db.Decimal(14, 2)
+  freeDeliveryThreshold Decimal? @db.Decimal(14, 2)
+  estimatedPrepMinutes  Int      @default(30)
+  acceptingPublicOrders Boolean  @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -576,7 +597,8 @@ model Combo {
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
 
-  items ComboItem[]
+  items      ComboItem[]
+  orderItems OrderItem[]
 
   @@index([companyId])
 }
@@ -657,8 +679,10 @@ model Order {
   responsibleUserId    String?
   cashSessionId        String?
   orderType            OrderType     @default(PICKUP)
+  source               OrderSource   @default(INTERNAL)
   status               OrderStatus   @default(DRAFT)
   paymentStatus        PaymentStatus @default(PENDING)
+  trackingToken        String?       @unique
   // financial snapshot
   subtotal             Decimal       @db.Decimal(14, 2)
   discountTotal        Decimal       @default(0) @db.Decimal(14, 2)
@@ -696,6 +720,7 @@ model Order {
   @@unique([companyId, idempotencyKey])
   @@index([companyId])
   @@index([companyId, status])
+  @@index([companyId, source])
   @@index([companyId, paymentStatus])
   @@index([companyId, createdAt])
   @@index([customerId])
@@ -707,6 +732,7 @@ model OrderItem {
   companyId             String
   orderId               String
   productId             String?
+  comboId               String?
   variationId           String?
   name                  String
   quantity              Decimal            @db.Decimal(18, 6)
@@ -725,10 +751,12 @@ model OrderItem {
 
   order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id])
+  combo   Combo?   @relation(fields: [comboId], references: [id])
 
   @@index([orderId])
   @@index([companyId])
   @@index([productId])
+  @@index([comboId])
 }
 
 model OrderItemSnapshot {
@@ -765,6 +793,7 @@ model Payment {
   amount         Decimal       @db.Decimal(14, 2) // gross received from customer
   feeAmount      Decimal       @default(0) @db.Decimal(14, 2) // card processing fee (expense)
   netAmount      Decimal       @default(0) @db.Decimal(14, 2) // net expected receipt
+  changeFor      Decimal?      @db.Decimal(14, 2) // cash change requested by customer
   status         PaymentStatus @default(PENDING)
   // PIX manual confirmation
   confirmedBy    String?
