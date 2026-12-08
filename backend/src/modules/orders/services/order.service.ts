@@ -38,11 +38,11 @@ const ORDER_STATUSES: OrderStatus[] = ['DRAFT','PENDING','CONFIRMED','IN_PREPARA
         costTotal = costTotal.plus(priced.unitCost.times(toDecimal(item.quantity)));
         newLines.push({ companyId, name: priced.name, quantity: item.quantity, unitPrice: priced.unitPrice, unitCost: priced.unitCost, discount: totals.discount, additions: totals.additions, total: totals.lineTotal, product: item.productId ? { connect: { id: item.productId } } : undefined, variationId: item.variationId, halfAndHalf: item.halfAndHalf ?? false, secondFlavorProductId: item.secondFlavorProductId ?? null, customizationJson: (item.customization ?? undefined) as Prisma.InputJsonValue, notes: item.notes, snapshot: { create: { companyId, productId: item.productId ?? null, name: priced.name, salePrice: priced.unitPrice, cost: priced.unitCost } } });
       }
+      // inventory consistency: reverse current deduction, re-apply after rebuild (no double/stale stock)
+      const wasDeducted = order.inventoryDeducted;
+      if (wasDeducted) await this.reverseInventory(companyId, id, userId);
       await this.prisma.orderItem.deleteMany({ where: { orderId: id } }); // snapshot cascades
-      // recreate
       for (const l of newLines) await this.prisma.orderItem.create({ data: { ...l, orderId: id, order: undefined, companyId } as Prisma.OrderItemUncheckedCreateInput });
-      // recompute aggregates from rebuilt lines in memory
-      for (const it of newLines) { /* placeholder */ }
       const recreated = await this.prisma.orderItem.findMany({ where: { orderId: id } });
       subtotal = new Decimal(0); lineDiscounts = new Decimal(0); additionsTotal = new Decimal(0);
       for (const it of recreated) { subtotal = subtotal.plus(toDecimal(it.unitPrice).times(toDecimal(it.quantity))); lineDiscounts = lineDiscounts.plus(toDecimal(it.discount)); additionsTotal = additionsTotal.plus(toDecimal(it.additions)); }
@@ -60,6 +60,7 @@ const ORDER_STATUSES: OrderStatus[] = ['DRAFT','PENDING','CONFIRMED','IN_PREPARA
     const { profit } = this.pricing.computeProfit(total, costTotal);
 
     await this.prisma.order.update({ where: { id }, data: { customerId: dto.customerId ?? order.customerId, orderType: dto.orderType === 'DELIVERY' ? 'DELIVERY' : dto.orderType === 'PICKUP' ? 'PICKUP' : order.orderType, notes: dto.notes ?? order.notes, deliveryInstructions: dto.deliveryInstructions ?? order.deliveryInstructions, subtotal, discountTotal, deliveryFee, total, profit, costTotal: money(costTotal) } });
+    if (dto.items && dto.items.length && order.inventoryDeducted) { await this.applyInventoryDeduction(companyId, id, userId); }
     await this.audit.record({ companyId, userId, action: 'order.edit', entityType: 'Order', entityId: id });
     return this.get(companyId, id);
   }

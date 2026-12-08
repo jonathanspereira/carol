@@ -6,7 +6,16 @@ import { PERMISSIONS, ROLES, ROLE_PERMISSIONS, RoleSlug } from '../src/common/co
 const prisma = new PrismaClient();
 
 async function main(): Promise<void> {
-  const passwordHash = await argon2.hash('Admin@123456' + (process.env.PASSWORD_PEPPER ?? ''), { type: argon2.argon2id });
+  // ---- PHASE 7 production safety --------------------------------------------
+  // No demo users in production. No hardcoded administrator credentials.
+  if ((process.env.NODE_ENV ?? 'development') === 'production') {
+    console.log('Seed skipped in production. Secure administrator onboarding required (POST /auth/register-company).');
+    return;
+  }
+  const adminEmail = process.env.SEED_ADMIN_EMAIL;
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!adminEmail || !adminPassword) throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD for non-production seeding. No hardcoded credentials.');
+  const passwordHash = await argon2.hash(adminPassword + (process.env.PASSWORD_PEPPER ?? ''), { type: argon2.argon2id });
 
   // permissions
   for (const key of PERMISSIONS) await prisma.permission.upsert({ where: { key }, update: {}, create: { key } });
@@ -29,9 +38,9 @@ async function main(): Promise<void> {
   await seedRoles(company.id);
 
   const owner = await prisma.user.upsert({
-    where: { companyId_email: { companyId: company.id, email: 'admin@carol.local' } },
+    where: { email: adminEmail.toLowerCase().trim() },
     update: {},
-    create: { companyId: company.id, name: 'Admin Demo', email: 'admin@carol.local', passwordHash }
+    create: { companyId: company.id, name: 'Admin Demo', email: adminEmail.toLowerCase().trim(), passwordHash }
   });
   const ownerRole = await prisma.role.findFirst({ where: { companyId: company.id, slug: 'OWNER' } });
   if (ownerRole) await prisma.userRole.upsert({ where: { userId_roleId: { userId: owner.id, roleId: ownerRole.id } }, update: {}, create: { userId: owner.id, roleId: ownerRole.id } });
@@ -74,7 +83,7 @@ async function main(): Promise<void> {
   ];
   for (const f of feeRules) await prisma.cardFeeConfiguration.create({ data: { companyId: company.id, method: f.method as never, cardType: f.cardType as never, installments: f.installments, percentageFee: f.percentageFee, fixedFee: f.fixedFee } }).catch(() => undefined);
 
-  console.log('Seed complete. Company:', company.id, 'Login: admin@carol.local / Admin@123456');
+  console.log('Seed complete. Company:', company.id, 'Login email set via SEED_ADMIN_EMAIL.');
 }
 
 main().then(async () => { await prisma.$disconnect(); }).catch(async (e) => { console.error(e); await prisma.$disconnect(); process.exit(1); });
