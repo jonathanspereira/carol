@@ -828,119 +828,26 @@ export class OrderService {
     };
   }
 
-  async applyInventoryDeduction(companyId: string, orderId: string, operatorId?: string): Promise<void> {
-    const order = await this.prisma.order.findFirst({ where: { id: orderId, companyId }, include: { items: true } });
-    if (!order || order.inventoryDeducted || order.status === 'CANCELLED') return;
-
-    // Expand regular items and combo items cleanly for InventoryDeductionService
-    const deductionItems: OrderItemForDeduction[] = [];
-    for (const item of order.items) {
-      if (item.comboId) {
-        const cust = item.customizationJson as { comboComponents?: Array<{ productId: string; quantity: string | number }> } | null;
-        if (cust?.comboComponents?.length) {
-          for (const comp of cust.comboComponents) {
-            deductionItems.push({
-              productId: comp.productId,
-              quantity: toDecimal(comp.quantity).times(toDecimal(item.quantity)),
-              halfAndHalf: false,
-            });
-          }
-        } else {
-          const comboItems = await this.prisma.comboItem.findMany({
-            where: { comboId: item.comboId, companyId, optional: false },
-          });
-          for (const ci of comboItems) {
-            deductionItems.push({
-              productId: ci.productId,
-              quantity: toDecimal(ci.quantity).times(toDecimal(item.quantity)),
-              halfAndHalf: false,
-            });
-          }
-        }
-      } else {
-        deductionItems.push({
-          productId: item.productId,
-          quantity: item.quantity,
-          halfAndHalf: item.halfAndHalf,
-          secondFlavorProductId: item.secondFlavorProductId,
-        });
-      }
-    }
-
-    const productIds = [
-      ...new Set(
-        deductionItems
-          .flatMap((i) => [i.productId, i.secondFlavorProductId])
-          .filter((x): x is string => !!x),
-      ),
-    ];
-    const recipes = await this.prisma.recipe.findMany({
-      where: { companyId, productId: { in: productIds } },
-      include: { items: true },
-    });
+  async applyInventoryDeduction(companyId: string, orderId: string, operatorId?: string, existingTx?: Prisma.TransactionClient): Promise<void> {
+    const readDb: Prisma.TransactionClient | PrismaService = existingTx ?? this.prisma;
+    const order = await readDb.order.findFirst({ where: { id: orderId, companyId }, include: { items: true } }); if (!order || order.inventoryDeducted || order.status === 'CANCELLED') return;
+    const productIds = order.items.map((i) => i.productId).filter((x): x is string => !!x);
+    const recipes = await readDb.recipe.findMany({ where: { companyId, productId: { in: productIds } }, include: { items: true } });
     const recipesByProduct = new Map<string, RecipeDefinition>();
-    for (const r of recipes) {
-      recipesByProduct.set(r.productId, {
-        yieldQuantity: r.yieldQuantity,
-        items: r.items.map((i) => ({
-          ingredientId: i.ingredientId,
-          quantity: i.quantity,
-          wasteFactorPercent: i.wasteFactorPercent,
-        })),
-      });
-    }
-    const tracked = await this.prisma.product.findMany({
-      where: { companyId, id: { in: productIds }, trackStock: true },
-      select: { id: true },
-    });
-    const trackedSet = new Set(tracked.map((p) => p.id));
-    const plan = this.inventory.computeRequiredQuantities(deductionItems, recipesByProduct, {
-      trackProductStock: (pid) => trackedSet.has(pid),
-    });
+    for (const r of recipes) recipesByProduct.set(r.productId, { yieldQuantity: r.yieldQuantity, items: r.items.map((i) => ({ ingredientId: i.ingredientId, quantity: i.quantity, wasteFactorPercent: i.wasteFactorPercent })) });
+    const tracked = await readDb.product.findMany({ where: { companyId, id: { in: productIds }, trackStock: true }, select: { id: true } }); const trackedSet = new Set(tracked.map((p) => p.id));
+    const plan = this.inventory.computeRequiredQuantities(order.items.map((i) => ({ productId: i.productId, quantity: i.quantity, halfAndHalf: i.halfAndHalf, secondFlavorProductId: i.secondFlavorProductId })), recipesByProduct, { trackProductStock: (pid) => trackedSet.has(pid) });
 
-    await this.prisma.$transaction(async (tx) => {
-      for (const ing of plan.ingredients) {
-        const inv = await tx.inventory.findFirst({ where: { companyId, ingredientId: ing.ingredientId } });
-        if (!inv) continue;
-        const newQty = inv.currentQuantity.minus(ing.quantity);
-        await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } });
-        await tx.inventoryMovement.create({
-          data: {
-            companyId,
-            inventoryId: inv.id,
-            type: 'ORDER_DEDUCTION',
-            quantity: ing.quantity.neg(),
-            balanceAfter: newQty,
-            unitCost: inv.unitCost,
-            referenceType: 'ORDER',
-            referenceId: orderId,
-            operatorId,
-            reason: `Pedido ${order.orderNumber}`,
-          },
-        });
-      }
-      for (const prod of plan.products) {
-        const inv = await tx.inventory.findFirst({ where: { companyId, productId: prod.productId } });
-        if (!inv) continue;
-        const newQty = inv.currentQuantity.minus(prod.quantity);
-        await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } });
-        await tx.inventoryMovement.create({
-          data: {
-            companyId,
-            inventoryId: inv.id,
-            type: 'ORDER_DEDUCTION',
-            quantity: prod.quantity.neg(),
-            balanceAfter: newQty,
-            unitCost: inv.unitCost,
-            referenceType: 'ORDER',
-            referenceId: orderId,
-            operatorId,
-            reason: `Pedido ${order.orderNumber}`,
-          },
-        });
-      }
-      await tx.order.update({ where: { id: orderId }, data: { inventoryDeducted: true } });
-    });
+    const apply = async (tx: Prisma.TransactionClient): Promise<void> => {
+      // claim atomically to prevent duplicate deduction under concurrency
+      const claim = await tx.order.updateMany({ where: { id: orderId, inventoryDeducted: false }, data: { inventoryDeducted: true } });
+      if (claim.count === 0) return; // another worker already deducted
+      for (const ing of plan.ingredients) { const inv = await tx.inventory.findFirst({ where: { companyId, ingredientId: ing.ingredientId } }); if (!inv) continue; const newQty = inv.currentQuantity.minus(ing.quantity); await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } }); await tx.inventoryMovement.create({ data: { companyId, inventoryId: inv.id, type: 'ORDER_DEDUCTION', quantity: ing.quantity.neg(), balanceAfter: newQty, unitCost: inv.unitCost, referenceType: 'ORDER', referenceId: orderId, operatorId, reason: `Pedido ${order.orderNumber}` } }); }
+      for (const prod of plan.products) { const inv = await tx.inventory.findFirst({ where: { companyId, productId: prod.productId } }); if (!inv) continue; const newQty = inv.currentQuantity.minus(prod.quantity); await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } }); await tx.inventoryMovement.create({ data: { companyId, inventoryId: inv.id, type: 'ORDER_DEDUCTION', quantity: prod.quantity.neg(), balanceAfter: newQty, unitCost: inv.unitCost, referenceType: 'ORDER', referenceId: orderId, operatorId, reason: `Pedido ${order.orderNumber}` } }); }
+      // inventoryDeducted already claimed
+    };
+
+    if (existingTx) await apply(existingTx); else await this.prisma.$transaction(apply);
   }
 
   async reverseInventory(companyId: string, orderId: string, operatorId?: string): Promise<void> {

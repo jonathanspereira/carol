@@ -254,12 +254,13 @@ export class PublicOrderService {
         },
       });
 
+      // Inventory + order + payment + customer commit atomically (no created order without its movements)
+      if (ctx.settings.deductInventoryOnStatus === 'PENDING') {
+        await this.orders.applyInventoryDeduction(ctx.companyId, order.id, undefined, tx);
+      }
+
       return order;
     });
-
-    if (ctx.settings.deductInventoryOnStatus === 'PENDING') {
-      await this.orders.applyInventoryDeduction(ctx.companyId, created.id);
-    }
 
     await this.audit.record({
       companyId: ctx.companyId,
