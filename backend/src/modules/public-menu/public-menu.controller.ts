@@ -3,12 +3,14 @@ import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
+import { SkipCsrf } from '../../common/decorators/csrf.decorator';
 import { PublicCreateOrderDto, PublicQuoteDto } from './dto/public-menu.dto';
 import { PublicCatalogService } from './services/public-catalog.service';
 import { PublicOrderService } from './services/public-order.service';
 
 @ApiTags('public')
 @Public()
+@SkipCsrf() // truly public checkout; protect via rate-limit + backend validation, not CSRF session
 @Controller('public')
 export class PublicMenuController {
   constructor(

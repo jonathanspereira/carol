@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { CSRF_EXEMPT_KEY } from '../decorators/csrf.decorator';
 
 const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 const CSRF_HEADER = 'x-csrf-token';
@@ -19,6 +20,9 @@ export class CsrfGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<{ method: string; headers: Record<string, string | undefined>; cookies?: Record<string, string>; originalUrl?: string }>();
     const logger = new Logger('CsrfGuard');
     if (SAFE_METHODS.includes(req.method)) return true;
+    // explicit per-route exemption for truly public endpoints (never global disable); @Public does NOT imply CSRF-exempt
+    const exempt = this.reflector.getAllAndOverride<boolean>(CSRF_EXEMPT_KEY, [context.getHandler(), context.getClass()]);
+    if (exempt) return true;
     const authHeader = req.headers.authorization ?? req.headers.Authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) return true; // not cookie-authenticated
     const cookieToken = req.cookies?.[CSRF_COOKIE];
