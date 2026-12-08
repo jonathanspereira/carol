@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: carol, POSTGRES_PASSWORD: carol, POSTGRES_DB: carol }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U carol -d carol" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://carol:carol@localhost:5432/carol?schema=public
+      DIRECT_URL: postgresql://carol:carol@localhost:5432/carol?schema=public
+      JWT_ACCESS_SECRET: ci-test-access-secret-ci-test-access-secret
+      JWT_REFRESH_SECRET: ci-test-refresh-secret-ci-test-refresh-secret
+      CORS_ORIGINS: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm ci
+        working-directory: .
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx eslint "{src,test,prisma}/**/*.ts"
+      - run: npx tsc --noEmit
+      - run: npx jest   # unit + integration
+      - run: npx jest --config ./test/jest-e2e.json   # e2e
+      - run: npm run build
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    env:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:3001/api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm ci
+        working-directory: .
+      - run: npx eslint "src/**/*.{ts,tsx}" || npx next lint
+      - run: npx tsc --noEmit
+      - run: npx vitest run --passWithNoTests
+      - run: npm run build
