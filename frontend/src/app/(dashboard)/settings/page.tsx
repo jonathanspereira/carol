@@ -163,22 +163,22 @@ export default function SettingsPage() {
     setAllowNegativeStock(!!data.allowNegativeStock);
   }, [data]);
 
-  // Debounced slug check
+  // Debounced slug check: distinguish available / unavailable / error; ignore stale responses
+  const [slugError, setSlugError] = useState(false);
   useEffect(() => {
     const trimmed = publicMenuSlug.trim();
-    if (!trimmed) {
-      setSlugCheck(null);
-      return;
-    }
+    if (!trimmed) { setSlugCheck(null); setSlugError(false); return; }
+    let cancelled = false;
+    setSlugError(false);
     const timer = setTimeout(() => {
       api
         .get<{ slug: string; available: boolean; reason?: string | null }>(
           `/settings/slug-availability?slug=${encodeURIComponent(trimmed)}`,
         )
-        .then(setSlugCheck)
-        .catch(() => setSlugCheck(null));
+        .then((r) => { if (!cancelled) { setSlugCheck(r); setSlugError(false); } })
+        .catch(() => { if (!cancelled) { setSlugCheck(null); setSlugError(true); } });
     }, 300);
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [publicMenuSlug]);
 
   const saveMutation = useMutation({
@@ -319,7 +319,8 @@ export default function SettingsPage() {
                         placeholder="ex: padaria-aurora"
                         disabled={!canManage}
                       />
-                      {slugCheck && (
+                      {slugError && <p className="mt-1 text-xs text-danger" role="alert">Não foi possível verificar a disponibilidade do slug. Tente novamente.</p>}
+                      {!slugError && slugCheck && (
                         <p className={`mt-1 text-xs ${slugCheck.available ? 'text-success' : 'text-danger'}`}>
                           {slugCheck.available
                             ? `Disponível: /cardapio/${slugCheck.slug}`

@@ -68,18 +68,20 @@ class SettingsController {
       }
     }
 
-    if (body.publicMenuEnabled === true && !data.publicMenuSlug) {
-      const current = await this.prisma.companySettings.findUnique({ where: { companyId }, select: { publicMenuSlug: true } });
-      if (!current?.publicMenuSlug) {
-        throw new BadRequestException('Configure um slug público antes de ativar o cardápio online.');
-      }
+    if (body.publicMenuEnabled === true) {
+      // if slug explicitly provided, use its resulting value; otherwise fall back to currently persisted
+      let willSlug: string | null | undefined;
+      if (body.publicMenuSlug !== undefined) willSlug = (data.publicMenuSlug as string | null) ?? null;
+      if (willSlug === undefined) { const current = await this.prisma.companySettings.findUnique({ where: { companyId }, select: { publicMenuSlug: true } }); willSlug = current?.publicMenuSlug ?? null; }
+      if (!willSlug) throw new BadRequestException('Configure um slug público antes de ativar o cardápio online.');
     }
 
-    return this.prisma.companySettings.upsert({
-      where: { companyId },
-      update: data as never,
-      create: { companyId, ...data } as never,
-    });
+    try {
+      return await this.prisma.companySettings.upsert({ where: { companyId }, update: data as never, create: { companyId, ...data } as never });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Este slug público já está em uso por outra empresa.');
+      throw e;
+    }
   }
 
   @Get('card-fees')
