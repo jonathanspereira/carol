@@ -831,12 +831,36 @@ export class OrderService {
   async applyInventoryDeduction(companyId: string, orderId: string, operatorId?: string, existingTx?: Prisma.TransactionClient): Promise<void> {
     const readDb: Prisma.TransactionClient | PrismaService = existingTx ?? this.prisma;
     const order = await readDb.order.findFirst({ where: { id: orderId, companyId }, include: { items: true } }); if (!order || order.inventoryDeducted || order.status === 'CANCELLED') return;
-    const productIds = order.items.map((i) => i.productId).filter((x): x is string => !!x);
-    const recipes = await readDb.recipe.findMany({ where: { companyId, productId: { in: productIds } }, include: { items: true } });
+
+    // Expand rich composition snapshots (combo components, half-and-half, selected add-ons) into atomic recipe units.
+    type ComboComponentSnap = { productId?: string; quantity?: string | number; selectedOptions?: unknown[]; variation?: unknown };
+    const expandedInputs: { productId: string | null; quantity: ReturnType<typeof toDecimal>; halfAndHalf?: boolean; secondFlavorProductId?: string | null }[] = [];
+    for (const i of order.items) {
+      const custom = (i.customizationJson ?? undefined) as { isCombo?: boolean; comboComponents?: ComboComponentSnap[] } | undefined;
+      if (custom?.isCombo && Array.isArray(custom.comboComponents)) {
+        // COMBO: deduct each included component (fixed + selected optional + choice) once, times its per-combo quantity.
+        for (const c of custom.comboComponents) {
+          if (!c?.productId) continue;
+          const perComboQty = toDecimal((c.quantity ?? 1) as string | number);
+          expandedInputs.push({ productId: c.productId, quantity: toDecimal(i.quantity).times(perComboQty) });
+        }
+      } else if (i.productId && i.halfAndHalf && i.secondFlavorProductId) {
+        // half-and-half handled by InventoryDeductionService (0.5x per flavor + shared merge); preserve productId + second
+        expandedInputs.push({ productId: i.productId, quantity: i.quantity, halfAndHalf: true, secondFlavorProductId: i.secondFlavorProductId });
+      } else {
+        expandedInputs.push({ productId: i.productId, quantity: i.quantity });
+      }
+    }
+
+    const productIds = [...new Set(expandedInputs.map((i) => i.productId).filter((x): x is string => !!x))];
+    // include second-flavor recipes for half-and-half
+    const secondIds = expandedInputs.map((i) => i.secondFlavorProductId).filter((x): x is string => !!x);
+    const recipeProductIds = [...new Set([...productIds, ...secondIds])];
+    const recipes = await readDb.recipe.findMany({ where: { companyId, productId: { in: recipeProductIds } }, include: { items: true } });
     const recipesByProduct = new Map<string, RecipeDefinition>();
     for (const r of recipes) recipesByProduct.set(r.productId, { yieldQuantity: r.yieldQuantity, items: r.items.map((i) => ({ ingredientId: i.ingredientId, quantity: i.quantity, wasteFactorPercent: i.wasteFactorPercent })) });
     const tracked = await readDb.product.findMany({ where: { companyId, id: { in: productIds }, trackStock: true }, select: { id: true } }); const trackedSet = new Set(tracked.map((p) => p.id));
-    const plan = this.inventory.computeRequiredQuantities(order.items.map((i) => ({ productId: i.productId, quantity: i.quantity, halfAndHalf: i.halfAndHalf, secondFlavorProductId: i.secondFlavorProductId })), recipesByProduct, { trackProductStock: (pid) => trackedSet.has(pid) });
+    const plan = this.inventory.computeRequiredQuantities(expandedInputs, recipesByProduct, { trackProductStock: (pid) => trackedSet.has(pid) });
 
     const apply = async (tx: Prisma.TransactionClient): Promise<void> => {
       // claim atomically to prevent duplicate deduction under concurrency
