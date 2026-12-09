@@ -8,6 +8,7 @@ import { PaymentModal } from './PaymentModal';
 import type { KanbanOrder } from './OrderCard';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
 import { useState } from 'react';
+import { useOrderNotifications } from '@/features/orders/useOrderNotifications';
 
 export function OrdersKanban({ search }: { search: string }) {
   const qc = useQueryClient();
@@ -18,6 +19,8 @@ export function OrdersKanban({ search }: { search: string }) {
     queryFn: () => api.get<{ data: KanbanOrder[] } | KanbanOrder[]>(`/orders?pageSize=100${search ? `&search=${encodeURIComponent(search)}` : ''}`).then((r) => (Array.isArray(r) ? r : r.data)),
   });
   const orders = data ?? [];
+  // incoming ONLINE order sound + dedup + autoplay
+  const { soundBlocked } = useOrderNotifications(orders);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['orders-kanban'] });
   const listKey = ['orders-kanban', search] as const;
@@ -55,6 +58,7 @@ export function OrdersKanban({ search }: { search: string }) {
 
   return (
     <>
+      {soundBlocked && <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-warning">Sons bloqueados pelo navegador. Interaja com a página para ativar notificações.</p>}
       <div className="flex gap-3 overflow-x-auto pb-4">
         {KANBAN_COLUMNS.map((col) => <KanbanColumn key={col.id} column={col} orders={orders.filter((o) => stageForStatus(o.status as OrderStatus) === col.id)} onDropOrder={onDropOrder} onAdvance={goStage} onReject={(id) => reject.mutate(id)} onReview={(id) => setReviewId(id)} onPayment={(id) => setPaymentId(id)} />)}
       </div>

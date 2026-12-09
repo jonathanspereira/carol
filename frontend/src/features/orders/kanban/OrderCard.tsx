@@ -46,8 +46,19 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
 
   return (
     <div draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', order.id)} className="cursor-grab rounded-md border border-line bg-white p-3 shadow-card transition hover:border-brand-300 active:cursor-grabbing">
-      {/* header: order number + value + time */}
-      <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{order.orderNumber}</span><span className="text-sm font-medium">{formatCurrency(order.total)}</span></div>
+      {/* header: order number + source + delivery type + value */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-sm font-semibold">{order.orderNumber}</span>
+          {order.source === 'ONLINE'
+            ? <span title="Pedido online" aria-label="Origem: pedido online"><Globe className="h-3.5 w-3.5 shrink-0 text-brand-600" /></span>
+            : <span title="Pedido interno" aria-label="Origem: pedido interno"><Store className="h-3.5 w-3.5 shrink-0 text-ink-muted" /></span>}
+          {order.orderType === 'DELIVERY'
+            ? <span title="Entrega" aria-label="Tipo: entrega"><Truck className="h-3.5 w-3.5 shrink-0 text-blue-600" /></span>
+            : <span title="Retirada" aria-label="Tipo: retirada"><Store className="h-3.5 w-3.5 shrink-0 text-ink-muted" /></span>}
+        </span>
+        <span className="shrink-0 text-sm font-medium">{formatCurrency(order.total)}</span>
+      </div>
       <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-subtle"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)} · {formatDateTime(order.createdAt)}</div>
 
       {/* customer name + phone */}
@@ -56,8 +67,6 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
 
       {/* order type + payment method + troco + payment status */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {order.source === 'ONLINE' && <Badge tone="brand"><Globe className="mr-1 h-3 w-3" />Online</Badge>}
-        <Badge tone="neutral">{order.orderType === 'DELIVERY' ? <Truck className="mr-1 h-3 w-3" /> : <Store className="mr-1 h-3 w-3" />}{orderType}</Badge>
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
       </div>
