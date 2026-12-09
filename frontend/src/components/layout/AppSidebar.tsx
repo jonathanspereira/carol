@@ -7,6 +7,7 @@ import { NAV_ITEMS } from './nav';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { cn } from '@/lib/cn';
 import { CashActionLink } from './CashActionLink';
+import { PublicMenuLink } from './PublicMenuLink';
 
 export function AppSidebar({ open, onClose, collapsed, onToggleCollapsed }: { open: boolean; onClose: () => void; collapsed: boolean; onToggleCollapsed: () => void }) {
   const pathname = usePathname();
@@ -26,6 +27,8 @@ export function AppSidebar({ open, onClose, collapsed, onToggleCollapsed }: { op
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">
         {/* Abrir Caixa ABOVE Painel */}
         <CashActionLink collapsed={collapsed} />
+        {/* Public store menu link immediately below Abrir Caixa */}
+        <PublicMenuLink collapsed={collapsed} />
         {items.map((it) => { const active = pathname === it.href || pathname.startsWith(it.href + '/'); const Icon = it.icon; return <Link key={it.href} href={it.href} onClick={onClose} title={collapsed ? it.label : undefined} className={cn('flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium', active ? 'bg-brand-50 text-brand-700' : 'text-ink-muted hover:bg-surface-muted hover:text-ink', collapsed && 'justify-center px-0')}><Icon className="h-4 w-4 shrink-0" />{!collapsed && <span className="truncate">{it.label}</span>}</Link>; })}
       </nav>
     </aside>

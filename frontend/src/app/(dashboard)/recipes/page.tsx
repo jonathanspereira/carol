@@ -1,2 +1,0 @@
-'use client'; import { PageContainer } from '@/components/layout/PageContainer'; import { PageHeader } from '@/components/layout/PageHeader'; import { Card } from '@/components/ui/Card';
-export default function RecipesPage(){return <PageContainer><PageHeader title="Receitas" description="Insumos, rendimento e custos por produto"/><Card><p className="text-sm text-ink-muted">Abra um produto para configurar a receita. O custo é recalculado pelo backend.</p></Card></PageContainer>;}
