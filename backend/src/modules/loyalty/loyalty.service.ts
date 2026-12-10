@@ -2,9 +2,10 @@ import { BadRequestException, ConflictException, Injectable, UnauthorizedExcepti
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
+import { randomBytes } from 'crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../../database/prisma.service';
-const digits = (value: string) => value.replace(/\\D/g, '');
+const digits = (value: string) => value.replace(/\D/g, '');
 type Tx = Prisma.TransactionClient;
 @Injectable()
 export class LoyaltyService {
@@ -57,6 +58,66 @@ export class LoyaltyService {
     if (!wallet) return [];
     return this.prisma.loyaltyTransaction.findMany({ where: { companyId, walletId: wallet.id }, orderBy: { createdAt: 'desc' }, take: 100 });
   }
+
+  async adminProgram(companyId: string) {
+    return this.prisma.loyaltyProgram.upsert({ where: { companyId }, create: { companyId }, update: {} });
+  }
+  async updateAdminProgram(companyId: string, input: { enabled?: boolean; pointsPerCurrencyUnit?: number; defaultRewardPoints?: number; defaultRewardValue?: number; pointsExpirationDays?: number | null }) {
+    if (input.pointsPerCurrencyUnit !== undefined && (!Number.isInteger(input.pointsPerCurrencyUnit) || input.pointsPerCurrencyUnit < 1 || input.pointsPerCurrencyUnit > 100)) throw new BadRequestException('Pontos por real deve ser um inteiro entre 1 e 100.');
+    if (input.defaultRewardPoints !== undefined && (!Number.isInteger(input.defaultRewardPoints) || input.defaultRewardPoints < 1)) throw new BadRequestException('Quantidade de pontos inválida.');
+    if (input.defaultRewardValue !== undefined && (!Number.isFinite(input.defaultRewardValue) || input.defaultRewardValue <= 0)) throw new BadRequestException('Valor da recompensa inválido.');
+    if (input.pointsExpirationDays !== undefined && input.pointsExpirationDays !== null && (!Number.isInteger(input.pointsExpirationDays) || input.pointsExpirationDays < 1)) throw new BadRequestException('Prazo de validade inválido.');
+    return this.prisma.loyaltyProgram.upsert({ where: { companyId }, create: { companyId, ...input }, update: input });
+  }
+  async adminRewards(companyId: string) {
+    return this.prisma.loyaltyReward.findMany({ where: { companyId }, orderBy: { pointsCost: 'asc' } });
+  }
+  async createReward(companyId: string, input: { title: string; description?: string; pointsCost: number; discountValue: number; active?: boolean }) {
+    if (!input.title.trim() || !Number.isInteger(input.pointsCost) || input.pointsCost < 1 || !Number.isFinite(input.discountValue) || input.discountValue <= 0) throw new BadRequestException('Confira nome, pontos e valor da recompensa.');
+    return this.prisma.loyaltyReward.create({ data: { companyId, title: input.title.trim(), description: input.description?.trim() || null, pointsCost: input.pointsCost, discountValue: input.discountValue, active: input.active ?? true } });
+  }
+  async updateReward(companyId: string, id: string, input: { title?: string; description?: string | null; pointsCost?: number; discountValue?: number; active?: boolean }) {
+    const current = await this.prisma.loyaltyReward.findFirst({ where: { id, companyId } });
+    if (!current) throw new BadRequestException('Recompensa não encontrada.');
+    if (input.pointsCost !== undefined && (!Number.isInteger(input.pointsCost) || input.pointsCost < 1)) throw new BadRequestException('Pontos inválidos.');
+    if (input.discountValue !== undefined && (!Number.isFinite(input.discountValue) || input.discountValue <= 0)) throw new BadRequestException('Valor inválido.');
+    return this.prisma.loyaltyReward.update({ where: { id }, data: { ...input, title: input.title?.trim(), description: input.description?.trim() } });
+  }
+  async adminCustomers(companyId: string) {
+    const accounts = await this.prisma.customerAccount.findMany({ where: { companyId }, include: { customer: { select: { id: true, name: true, phone: true } } }, orderBy: { createdAt: 'desc' }, take: 300 });
+    const wallets = await this.prisma.loyaltyWallet.findMany({ where: { companyId, customerId: { in: accounts.map(a => a.customerId) } } });
+    const byCustomer = new Map(wallets.map(w => [w.customerId, w]));
+    return accounts.map(a => ({ customer: a.customer, active: a.active, createdAt: a.createdAt, balance: byCustomer.get(a.customerId)?.balance ?? 0, lifetimeEarned: byCustomer.get(a.customerId)?.lifetimeEarned ?? 0, lifetimeRedeemed: byCustomer.get(a.customerId)?.lifetimeRedeemed ?? 0 }));
+  }
+  async redeem(companyId: string, customerId: string, rewardId: string) {
+    return this.prisma.$transaction(async tx => {
+      const program = await tx.loyaltyProgram.findUnique({ where: { companyId } });
+      if (!program?.enabled) throw new BadRequestException('O programa de fidelidade está desativado.');
+      const reward = await tx.loyaltyReward.findFirst({ where: { id: rewardId, companyId, active: true } });
+      if (!reward) throw new BadRequestException('Recompensa indisponível.');
+      const wallet = await tx.loyaltyWallet.findFirst({ where: { companyId, customerId } });
+      if (!wallet || wallet.balance < reward.pointsCost) throw new BadRequestException('Você não possui pontos suficientes.');
+      const changed = await tx.loyaltyWallet.updateMany({ where: { id: wallet.id, balance: { gte: reward.pointsCost } }, data: { balance: { decrement: reward.pointsCost }, lifetimeRedeemed: { increment: reward.pointsCost } } });
+      if (!changed.count) throw new ConflictException('Seu saldo mudou. Atualize a página e tente novamente.');
+      const redemption = await tx.loyaltyRedemption.create({ data: { companyId, walletId: wallet.id, rewardId: reward.id, pointsSpent: reward.pointsCost, discountValue: reward.discountValue } });
+      const code = 'FID' + randomBytes(5).toString('hex').toUpperCase();
+      const coupon = await tx.coupon.create({ data: { companyId, code, name: 'Resgate de fidelidade: ' + reward.title, type: 'VALUE', value: reward.discountValue, active: true, singleUse: true, customerId, loyaltyRedemptionId: redemption.id } });
+      await tx.loyaltyTransaction.create({ data: { companyId, walletId: wallet.id, redemptionId: redemption.id, type: 'REDEEM', points: -reward.pointsCost, description: 'Resgate: ' + reward.title, idempotencyKey: 'redeem:' + redemption.id } });
+      return { redemptionId: redemption.id, couponCode: coupon.code, discountValue: Number(coupon.value), pointsSpent: reward.pointsCost, balance: wallet.balance - reward.pointsCost, message: 'Cupom gerado. Use-o uma única vez em um pedido.' };
+    }, { isolationLevel: 'Serializable' });
+  }
+  async adjustPoints(companyId: string, customerId: string, points: number, description: string) {
+    if (!Number.isInteger(points) || points === 0 || Math.abs(points) > 100000 || !description.trim()) throw new BadRequestException('Informe uma quantidade inteira de pontos e uma justificativa.');
+    return this.prisma.$transaction(async tx => {
+      const customer = await tx.customer.findFirst({ where: { id: customerId, companyId, deletedAt: null } });
+      if (!customer) throw new BadRequestException('Cliente não encontrado nesta loja.');
+      const wallet = await tx.loyaltyWallet.upsert({ where: { customerId }, create: { companyId, customerId }, update: {} });
+      if (points < 0 && wallet.balance < Math.abs(points)) throw new BadRequestException('Saldo insuficiente para este ajuste.');
+      await tx.loyaltyWallet.update({ where: { id: wallet.id }, data: { balance: { increment: points }, ...(points > 0 ? { lifetimeEarned: { increment: points } } : { lifetimeRedeemed: { increment: Math.abs(points) } }) } });
+      return tx.loyaltyTransaction.create({ data: { companyId, walletId: wallet.id, type: 'ADJUSTMENT', points, description: description.trim(), idempotencyKey: 'adjust:' + randomBytes(12).toString('hex') } });
+    });
+  }
+
   async awardForPaidOrder(tx: Tx, companyId: string, orderId: string) {
     const order = await tx.order.findFirst({ where: { id: orderId, companyId }, include: { customer: { include: { account: true } } } });
     if (!order?.customer?.account?.active || order.status === 'CANCELLED') return 0;

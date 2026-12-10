@@ -84,14 +84,15 @@ export class OrderService {
    * Validate an optional active `Coupon` for this company; returns linkage + discount definition.
    * `companyId` is always from verified tenant context; coupon codes are per-store.
    */
-  async resolveCoupon(companyId: string, couponCodeRaw?: string | null): Promise<{ id: string; code: string; type: 'VALUE' | 'PERCENT'; value: number } | null> {
+  async resolveCoupon(companyId: string, couponCodeRaw?: string | null): Promise<{ id: string; code: string; type: 'VALUE' | 'PERCENT'; value: number; singleUse?: boolean; customerId?: string | null; usedAt?: Date | null } | null> {
     const raw = (couponCodeRaw ?? '').trim();
     if (!raw) return null;
     const code = raw.toUpperCase().replace(/\s+/g, '');
     const coupon = await this.prisma.coupon.findFirst({ where: { companyId, code } });
     if (!coupon || !coupon.active) throw new BadRequestException('Cupom inválido ou inativo');
+    if (coupon.singleUse && coupon.usedAt) throw new BadRequestException('Este cupom já foi utilizado.');
     if (coupon.expiresAt && coupon.expiresAt.getTime() < Date.now()) throw new BadRequestException('Cupom expirado');
-    return { id: coupon.id, code: coupon.code, type: coupon.type as 'VALUE' | 'PERCENT', value: Number(coupon.value) };
+    return { id: coupon.id, code: coupon.code, type: coupon.type as 'VALUE' | 'PERCENT', value: Number(coupon.value), singleUse: coupon.singleUse, customerId: coupon.customerId, usedAt: coupon.usedAt };
   }
 
 
@@ -131,6 +132,11 @@ export class OrderService {
     const couponDiscountAmount = coupon ? (orderLevelDiscount.isNegative() ? money(0) : orderLevelDiscount) : money(0);
 
     const created = await this.prisma.$transaction(async (tx) => {
+      if (coupon?.singleUse) {
+        if (!dto.customerId || coupon.customerId !== dto.customerId) throw new BadRequestException('Este cupom de fidelidade pertence a outro cliente.');
+        const consumed = await tx.coupon.updateMany({ where: { id: coupon.id, companyId, singleUse: true, usedAt: null, customerId: dto.customerId }, data: { usedAt: new Date(), active: false } });
+        if (!consumed.count) throw new BadRequestException('Este cupom já foi utilizado ou não pertence a este cliente.');
+      }
       const orderNumber = await this.nextOrderNumber(tx, companyId);
       const order = await tx.order.create({
         data: {
@@ -327,6 +333,7 @@ export class OrderService {
     if (order.status === 'CANCELLED') throw new BadRequestException('Pedido cancelado');
     const coupon = await this.resolveCoupon(companyId, couponCode);
     if (!coupon) throw new BadRequestException('Informe um cupom válido');
+    if (coupon.singleUse && coupon.customerId !== order.customerId) throw new BadRequestException('Este cupom de fidelidade pertence a outro cliente.');
     const subtotal = toDecimal(order.subtotal);
     const lineDiscounts = order.items.reduce((sum, item) => sum.plus(toDecimal(item.discount)), new Decimal(0));
     let couponDiscount = coupon.type === 'PERCENT' ? money(subtotal.times(toDecimal(coupon.value).div(100))) : money(toDecimal(coupon.value));
@@ -388,6 +395,7 @@ export class OrderService {
     // optional `Coupon` for this order
     let coupon: { id: string; code: string; type: 'VALUE' | 'PERCENT'; value: number } | null = null;
     if (dto.couponCode !== undefined && dto.couponCode.trim() !== '') coupon = await this.resolveCoupon(companyId, dto.couponCode);
+    if (coupon?.singleUse) throw new BadRequestException('Cupons de fidelidade de uso único devem ser aplicados ao criar o pedido.');
     if (providedDiscount !== undefined) {
       orderDiscountAmount =
         dto.orderDiscountType === 'PERCENT'

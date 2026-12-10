@@ -1112,6 +1112,11 @@ model Coupon {
   updatedAt   DateTime   @updatedAt
 
   orders Order[]
+  singleUse Boolean @default(false)
+  customerId String?
+  usedAt DateTime?
+  loyaltyRedemptionId String? @unique
+  loyaltyRedemption LoyaltyRedemption? @relation(fields: [loyaltyRedemptionId], references: [id], onDelete: SetNull)
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -1141,7 +1146,13 @@ model RecurringExpense {
 }
 
 
-enum LoyaltyTransactionType {\n  EARN\n  REDEEM\n  REFUND_REVERSAL\n  ADJUSTMENT\n  EXPIRATION\n}
+enum LoyaltyTransactionType {
+  EARN
+  REDEEM
+  REFUND_REVERSAL
+  ADJUSTMENT
+  EXPIRATION
+}
 model CustomerAccount {
   id String @id @default(uuid())
   companyId String
@@ -1212,6 +1223,7 @@ model LoyaltyRedemption {
   wallet LoyaltyWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
   reward LoyaltyReward @relation(fields: [rewardId], references: [id])
   transactions LoyaltyTransaction[]
+  coupon Coupon?
   @@index([companyId, createdAt])
   @@index([walletId])
 }

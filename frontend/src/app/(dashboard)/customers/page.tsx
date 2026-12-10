@@ -11,6 +11,7 @@ import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
 import { api } from '@/lib/api';
 import { CustomerRanking } from '@/features/customers/CustomerRanking';
 import { PeriodFilter, periodToRange, type Period } from '@/features/customers/PeriodFilter';
+import { LoyaltyAdminPanel } from '@/features/loyalty/LoyaltyAdminPanel';
 
 interface Customer { id: string; name: string; phone?: string; email?: string; cpf?: string; }
 
@@ -26,11 +27,11 @@ export default function CustomersPage() {
   return <PageContainer>
     <PageHeader title="Clientes" description="Cadastro, histórico de compras, ranking e filtro por período/mês" />
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'clientes', label: 'Clientes' }, { value: 'ranking', label: 'Ranking de pedidos' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'clientes', label: 'Clientes' }, { value: 'ranking', label: 'Ranking de pedidos' }, { value: 'fidelidade', label: 'Fidelidade' }]} />
       <PeriodFilter period={period} onChange={setPeriod} />
     </div>
 
-    {tab === 'ranking' ? <CustomerRanking range={range} /> : <>
+    {tab === 'fidelidade' ? <LoyaltyAdminPanel /> : tab === 'ranking' ? <CustomerRanking range={range} /> : <>
       <div className="mb-3 max-w-sm"><SearchInput value={search} onChange={setSearch} placeholder="Buscar nome, telefone, CPF..." /></div>
       {isLoading ? <LoadingState /> : isError ? <ErrorState /> : customers.length === 0 ? <EmptyState title="Nenhum cliente" /> :
         <DataTable rowKey={(c) => c.id} data={customers} onRowClick={(c) => undefined} columns={[

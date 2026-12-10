@@ -210,6 +210,11 @@ export class PublicOrderService {
       }
 
       const orderNumber = await this.orders.nextOrderNumber(tx, ctx.companyId);
+      if (coupon?.singleUse) {
+        if (coupon.customerId !== customer.id) throw new BadRequestException('Este cupom de fidelidade pertence a outro cliente.');
+        const consumed = await tx.coupon.updateMany({ where: { id: coupon.id, companyId: ctx.companyId, singleUse: true, usedAt: null, customerId: customer.id }, data: { usedAt: new Date(), active: false } });
+        if (!consumed.count) throw new BadRequestException('Este cupom já foi utilizado ou não pertence a este cliente.');
+      }
       const order = await tx.order.create({
         data: {
           companyId: ctx.companyId,
