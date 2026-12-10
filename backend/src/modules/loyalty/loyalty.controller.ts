@@ -32,10 +32,10 @@ export class LoyaltyController {
   @Patch('loyalty/admin/rewards/:id') @RequirePermissions('customers.manage') updateReward(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() dto: RewardDto) { return this.loyalty.updateReward(companyId, id, dto); }
   @Get('loyalty/admin/customers') @RequirePermissions('customers.manage') adminCustomers(@CurrentTenant() companyId: string) { return this.loyalty.adminCustomers(companyId); }
   @Post('loyalty/admin/customers/:id/adjustment') @RequirePermissions('customers.manage') adjustPoints(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() dto: AdjustmentDto) { return this.loyalty.adjustPoints(companyId, id, dto.points, dto.description); }
-  @UseGuards(CustomerJwtGuard) @Post('customer-account/me/redeem')
+  @Public() @SkipCsrf() @UseGuards(CustomerJwtGuard) @Post('customer-account/me/redeem')
   redeem(@Req() req: Request & { user: any }, @Body() dto: RedeemDto) { return this.loyalty.redeem(req.user.companyId, req.user.customerId, dto.rewardId); }
-  @UseGuards(CustomerJwtGuard) @Get('customer-account/me')
+  @Public() @UseGuards(CustomerJwtGuard) @Get('customer-account/me')
   me(@Req() req: Request & { user: any }) { return this.loyalty.customerSummary(req.user.companyId, req.user.customerId); }
-  @UseGuards(CustomerJwtGuard) @Get('customer-account/me/transactions')
+  @Public() @UseGuards(CustomerJwtGuard) @Get('customer-account/me/transactions')
   transactions(@Req() req: Request & { user: any }) { return this.loyalty.listTransactions(req.user.companyId, req.user.customerId); }
 }
