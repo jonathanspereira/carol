@@ -393,7 +393,7 @@ export class OrderService {
     let orderDiscountAmount = new Decimal(0);
     const providedDiscount = dto.orderDiscount;
     // optional `Coupon` for this order
-    let coupon: { id: string; code: string; type: 'VALUE' | 'PERCENT'; value: number } | null = null;
+    let coupon: { id: string; code: string; type: 'VALUE' | 'PERCENT'; value: number; singleUse?: boolean } | null = null;
     if (dto.couponCode !== undefined && dto.couponCode.trim() !== '') coupon = await this.resolveCoupon(companyId, dto.couponCode);
     if (coupon?.singleUse) throw new BadRequestException('Cupons de fidelidade de uso único devem ser aplicados ao criar o pedido.');
     if (providedDiscount !== undefined) {
