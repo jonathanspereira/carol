@@ -40,7 +40,7 @@ export function MenuHeader({ company, operatingStatus }: MenuHeaderProps) {
       </div>
 
       <div className="mx-auto max-w-5xl px-4 pb-5">
-        <div className="-mt-10 flex flex-col gap-4 sm:-mt-12 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex items-end gap-4">
             <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border-4 border-white bg-white shadow-card sm:h-24 sm:w-24">
               {company.logoUrl ? (
