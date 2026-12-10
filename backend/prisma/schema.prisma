@@ -351,6 +351,10 @@ model CompanySettings {
   freeDeliveryThreshold Decimal? @db.Decimal(14, 2)
   estimatedPrepMinutes  Int      @default(30)
   acceptingPublicOrders Boolean  @default(true)
+  storePaused           Boolean  @default(false)
+  storePausedAt         DateTime?
+  storePausedBy         String?
+  storePauseReason     String?  @db.VarChar(300)
   // Delivery areas: array of { name: string; fee: number }. When non-empty, only listed neighborhoods are served.
   deliveryAreasJson Json?
 

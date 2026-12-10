@@ -1,7 +1,8 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Module, Patch, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../../database/prisma.service';
-import { CurrentTenant } from '../../common/decorators/current-user.decorator';
+import { CurrentTenant, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { UpdateSettingsDto, normalizePublicSlug, validatePublicSlugOrThrow } from './dto/settings.dto';
 
@@ -49,6 +50,40 @@ const ALLOWED_FIELDS: (keyof UpdateSettingsDto)[] = [
 @Controller('settings')
 class SettingsController {
   constructor(private readonly prisma: PrismaService) {}
+
+  @Get('store-status')
+  @RequirePermissions('settings.manage')
+  async getStoreStatus(@CurrentTenant() companyId: string) {
+    const settings = await this.prisma.companySettings.upsert({ where: { companyId }, update: {}, create: { companyId }, select: { storePaused: true, storePausedAt: true, storePausedBy: true, storePauseReason: true } });
+    return { paused: settings.storePaused, pausedAt: settings.storePausedAt, pausedBy: settings.storePausedBy, reason: settings.storePauseReason };
+  }
+
+  @Patch('store-status')
+  @RequirePermissions('settings.manage')
+  async updateStoreStatus(@CurrentTenant() companyId: string, @CurrentUser() user: AuthUser, @Body() body: { paused?: boolean; reason?: string }) {
+    if (typeof body.paused !== 'boolean') throw new BadRequestException('Informe se a loja deve ficar pausada.');
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length > 300) throw new BadRequestException('O motivo deve ter no máximo 300 caracteres.');
+    const before = await this.prisma.companySettings.upsert({ where: { companyId }, update: {}, create: { companyId } });
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const next = await tx.companySettings.update({
+        where: { companyId },
+        data: { storePaused: body.paused, storePausedAt: body.paused ? new Date() : null, storePausedBy: body.paused ? user.userId : null, storePauseReason: body.paused ? (reason || null) : null },
+        select: { storePaused: true, storePausedAt: true, storePausedBy: true, storePauseReason: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          companyId, userId: user.userId, action: body.paused ? 'store.pause' : 'store.resume',
+          entityType: 'CompanySettings', entityId: companyId,
+          beforeJson: { paused: before.storePaused, pausedAt: before.storePausedAt?.toISOString() ?? null, reason: before.storePauseReason },
+          afterJson: { paused: next.storePaused, pausedAt: next.storePausedAt?.toISOString() ?? null, pausedBy: next.storePausedBy, reason: next.storePauseReason },
+        },
+      });
+      return next;
+    });
+    return { paused: updated.storePaused, pausedAt: updated.storePausedAt, pausedBy: updated.storePausedBy, reason: updated.storePauseReason };
+  }
+
 
   @Get()
   @RequirePermissions('settings.view')

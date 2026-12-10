@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Get, Module, Param, Post, Query } from '@nestjs/common'; import { ApiTags } from '@nestjs/swagger'; import { IsNumber, IsOptional, IsString } from 'class-validator'; import { Type } from 'class-transformer'; import { PrismaService } from '../../database/prisma.service'; import { CurrentTenant, CurrentUser } from '../../common/decorators/current-user.decorator'; import { RequirePermissions } from '../../common/decorators/permissions.decorator'; import { AuthUser } from '../../common/interfaces/auth-user.interface'; import { AuditService } from '../audit/audit.service'; import { CashReconciliationService, CashMovementLike } from './services/cash-reconciliation.service'; import { money, toDecimal } from '../../common/utils/money';
+import { BadRequestException, Body, Controller, Get, Module, Param, Post, Query } from '@nestjs/common'; import { ApiTags } from '@nestjs/swagger'; import { IsBoolean, IsNumber, IsOptional, IsString } from 'class-validator'; import { Type } from 'class-transformer'; import { PrismaService } from '../../database/prisma.service'; import { CurrentTenant, CurrentUser } from '../../common/decorators/current-user.decorator'; import { RequirePermissions } from '../../common/decorators/permissions.decorator'; import { AuthUser } from '../../common/interfaces/auth-user.interface'; import { AuditService } from '../audit/audit.service'; import { CashReconciliationService, CashMovementLike } from './services/cash-reconciliation.service'; import { money, toDecimal } from '../../common/utils/money';
 class OpenCashDto { @IsOptional() @IsString() cashRegisterId?: string; @IsNumber() @Type(() => Number) openingBalance!: number; }
-class CloseCashDto { @IsNumber() @Type(() => Number) actualClosingBalance!: number; @IsOptional() @IsString() closingNotes?: string; }
+class CloseCashDto { @IsNumber() @Type(() => Number) actualClosingBalance!: number; @IsOptional() @IsString() closingNotes?: string; @IsOptional() @IsBoolean() confirmWithOpenOrders?: boolean; }
 class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsNumber() @Type(() => Number) amount!: number; @IsString() description!: string; }
 @ApiTags('cash-register') @Controller('cash-register') class CashRegisterController { constructor(private readonly prisma: PrismaService, private readonly recon: CashReconciliationService, private readonly audit: AuditService) {}
   @Get('current') @RequirePermissions('cash.view') async current(@CurrentTenant() companyId: string) { const s = await this.prisma.cashSession.findFirst({ where: { companyId, status: 'OPEN' }, orderBy: { openedAt: 'desc' }, include: { cashRegister: true } }); if (!s) return { status: 'CASH_CLOSED', session: null }; return { status: 'CASH_OPEN', session: s, openedAt: s.openedAt, operatorId: s.operatorId }; }
@@ -25,6 +25,11 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
     return this.aggregateReceipts(payments);
   }
 
+  @Get(':id/open-orders') @RequirePermissions('cash.view') async openOrders(@CurrentTenant() companyId: string, @Param('id') id: string) {
+    const session = await this.prisma.cashSession.findFirst({ where: { id, companyId, status: 'OPEN' } });
+    if (!session) throw new BadRequestException('Sessão de caixa não está aberta');
+    return this.prisma.order.findMany({ where: { companyId, cashSessionId: id, status: { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] } }, select: { id: true, orderNumber: true, status: true, total: true, createdAt: true, customer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } });
+  }
   @Get(':id/summary') @RequirePermissions('cash.view') async summary(@CurrentTenant() companyId: string, @Param('id') id: string) { return this.receiptsByMethod(companyId, id); }
 
   async receiptsByMethod(companyId: string, sessionId: string) {
@@ -39,5 +44,28 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
     return { byMethod, totals: { gross: totals.gross.toFixed(2), fee: totals.fee.toFixed(2), net: totals.net.toFixed(2) } };
   }
   @Post(':id/movement') @RequirePermissions('cash.adjust') async movement(@CurrentTenant() companyId: string, @CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: MovementDto) { const session = await this.prisma.cashSession.findFirst({ where: { id, companyId, status: 'OPEN' } }); if (!session) throw new BadRequestException('Sessão de caixa não está aberta'); const amount = toDecimal(dto.amount); const signed = dto.type === 'WITHDRAWAL' ? amount.neg() : amount; const m = await this.prisma.cashMovement.create({ data: { companyId, cashSessionId: id, type: dto.type, amount: signed, description: dto.description, operatorId: user.userId } }); await this.audit.record({ companyId, userId: user.userId, action: `cash.${dto.type.toLowerCase()}`, entityType: 'CashMovement', entityId: m.id, after: { amount: signed } }); return m; }
-  @Post(':id/close') @RequirePermissions('cash.close') async close(@CurrentTenant() companyId: string, @CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CloseCashDto) { const session = await this.prisma.cashSession.findFirst({ where: { id, companyId, status: 'OPEN' } }); if (!session) throw new BadRequestException('Sessão de caixa não está aberta'); const movements = await this.prisma.cashMovement.findMany({ where: { companyId, cashSessionId: id } }); const result = this.recon.reconcile(session.openingBalance, movements.map((m) => ({ type: m.type, amount: m.amount })) as CashMovementLike[], dto.actualClosingBalance); const closed = await this.prisma.$transaction(async (tx) => { await tx.cashMovement.create({ data: { companyId, cashSessionId: id, type: 'CLOSING', amount: money(dto.actualClosingBalance), description: 'Fechamento de caixa', operatorId: user.userId } }); return tx.cashSession.update({ where: { id }, data: { status: 'CLOSED', closedAt: new Date(), expectedClosingBalance: result.expectedClosingBalance, actualClosingBalance: result.actualClosingBalance, difference: result.difference, closingNotes: dto.closingNotes, closedBy: user.userId } }); }); const receipts = await this.receiptsByMethod(companyId, id); await this.audit.record({ companyId, userId: user.userId, action: 'cash.close', entityType: 'CashSession', entityId: id, after: result }); return { session: closed, reconciliation: result, receipts }; } }
+  @Post(':id/close') @RequirePermissions('cash.close')
+  async close(@CurrentTenant() companyId: string, @CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CloseCashDto) {
+    const session = await this.prisma.cashSession.findFirst({ where: { id, companyId, status: 'OPEN' } });
+    if (!session) throw new BadRequestException('Sessão de caixa não está aberta');
+    // Recheck on the server immediately before closing; never trust only the client confirmation.
+    const pendingOrders = await this.prisma.order.findMany({
+      where: { companyId, cashSessionId: id, status: { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] } },
+      select: { id: true, orderNumber: true, status: true, total: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (pendingOrders.length > 0 && dto.confirmWithOpenOrders !== true) {
+      throw new BadRequestException({ message: 'Existem pedidos em aberto vinculados a este caixa. Confirme se deseja prosseguir.', pendingOrders });
+    }
+    const movements = await this.prisma.cashMovement.findMany({ where: { companyId, cashSessionId: id } });
+    const result = this.recon.reconcile(session.openingBalance, movements.map((m) => ({ type: m.type, amount: m.amount })) as CashMovementLike[], dto.actualClosingBalance);
+    const closed = await this.prisma.$transaction(async (tx) => {
+      await tx.cashMovement.create({ data: { companyId, cashSessionId: id, type: 'CLOSING', amount: money(dto.actualClosingBalance), description: 'Fechamento de caixa', operatorId: user.userId } });
+      return tx.cashSession.update({ where: { id }, data: { status: 'CLOSED', closedAt: new Date(), expectedClosingBalance: result.expectedClosingBalance, actualClosingBalance: result.actualClosingBalance, difference: result.difference, closingNotes: dto.closingNotes, closedBy: user.userId } });
+    });
+    const receipts = await this.receiptsByMethod(companyId, id);
+    await this.audit.record({ companyId, userId: user.userId, action: 'cash.close', entityType: 'CashSession', entityId: id, after: { ...result, pendingOrdersConfirmed: pendingOrders.length > 0, pendingOrderIds: pendingOrders.map((order) => order.id) } });
+    return { session: closed, reconciliation: result, receipts, pendingOrdersConfirmed: pendingOrders.length > 0, pendingOrdersCount: pendingOrders.length };
+  }
+
 @Module({ controllers: [CashRegisterController], providers: [CashReconciliationService], exports: [CashReconciliationService] }) export class CashRegisterModule {}

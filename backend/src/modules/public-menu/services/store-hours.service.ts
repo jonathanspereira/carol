@@ -74,6 +74,8 @@ export class StoreHoursService {
     opts: {
       publicMenuEnabled: boolean;
       acceptingPublicOrders: boolean;
+      storePaused?: boolean;
+      storePauseReason?: string | null;
       businessHoursJson: unknown;
       closedDatesJson?: unknown;
       timezone?: string | null;
@@ -167,6 +169,16 @@ export class StoreHoursService {
         isOpen: false,
         acceptingOrders: false,
         reason: 'Estabelecimento fechado no momento.',
+        nextOpeningLabel,
+        schedule,
+      };
+    }
+
+    if (opts.storePaused) {
+      return {
+        isOpen: true,
+        acceptingOrders: false,
+        reason: opts.storePauseReason ? `Loja temporariamente pausada: ${opts.storePauseReason}` : 'A loja está temporariamente pausada e não está recebendo novos pedidos.',
         nextOpeningLabel,
         schedule,
       };

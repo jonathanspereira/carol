@@ -1,5 +1,6 @@
 import { Controller, Get, Module, Param, Patch, Post, Body, Query, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { CurrentTenant, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
@@ -12,6 +13,16 @@ import { OrderService } from './services/order.service';
 import { OrderEventsService } from './services/order-events.service';
 import type { Request, Response } from 'express';
 import { CreateOrderDto, UpdateOrderStatusDto } from './dto/order.dto';
+
+function startOfLocalDay(timezone: string, now = new Date()): Date {
+  const dateParts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const part = (type: string) => dateParts.find((p) => p.type === type)?.value ?? '0';
+  const midnightUtc = Date.UTC(Number(part('year')), Number(part('month')) - 1, Number(part('day')));
+  const localParts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(midnightUtc));
+  const value = (type: string) => Number(localParts.find((p) => p.type === type)?.value ?? 0);
+  const representedAsUtc = Date.UTC(value('year'), value('month') - 1, value('day'), value('hour'), value('minute'), value('second'));
+  return new Date(midnightUtc - (representedAsUtc - midnightUtc));
+}
 
 @ApiTags('orders')
 @Controller('orders')
@@ -39,23 +50,27 @@ export class OrdersController {
   @RequirePermissions('orders.view')
   async list(
     @CurrentTenant() companyId: string,
-    @Query() q: { page?: string; pageSize?: string; search?: string; status?: string; paymentStatus?: string; source?: string; sortOrder?: string },
+    @Query() q: { page?: string; pageSize?: string; search?: string; status?: string; paymentStatus?: string; source?: string; sortOrder?: string; view?: 'today' | 'pending' | 'history' | 'cancelled' },
   ) {
     const { page, pageSize } = normalizePagination({ page: Number(q.page), pageSize: Number(q.pageSize) });
-    const where = {
+    const where: Prisma.OrderWhereInput = {
       companyId,
       ...(q.status ? { status: q.status as never } : {}),
       ...(q.paymentStatus ? { paymentStatus: q.paymentStatus as never } : {}),
       ...(q.source ? { source: q.source as never } : {}),
-      ...(q.search
-        ? {
-            OR: [
-              { orderNumber: { contains: q.search, mode: 'insensitive' as const } },
-              { customer: { name: { contains: q.search, mode: 'insensitive' as const } } },
-            ],
-          }
-        : {}),
+      ...(q.search ? { OR: [
+        { orderNumber: { contains: q.search, mode: 'insensitive' as const } },
+        { customer: { name: { contains: q.search, mode: 'insensitive' as const } } },
+      ] } : {}),
     };
+    if (q.view) {
+      const companySettings = await this.prisma.companySettings.findUnique({ where: { companyId }, select: { timezone: true } });
+      const dayStart = startOfLocalDay(companySettings?.timezone || 'America/Recife');
+      if (q.view === 'today') { where.createdAt = { gte: dayStart }; where.status = { not: 'CANCELLED' }; }
+      else if (q.view === 'pending') { where.createdAt = { lt: dayStart }; where.status = { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] }; }
+      else if (q.view === 'history') { where.createdAt = { lt: dayStart }; where.status = { in: ['DELIVERED', 'COMPLETED'] }; }
+      else if (q.view === 'cancelled') { where.status = 'CANCELLED'; }
+    }
     const [data, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,

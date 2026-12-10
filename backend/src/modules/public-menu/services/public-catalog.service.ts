@@ -39,6 +39,8 @@ export interface ResolvedMenuContext {
     freeDeliveryThreshold: Decimal | null;
     estimatedPrepMinutes: number;
     acceptingPublicOrders: boolean;
+    storePaused: boolean;
+    storePauseReason: string | null;
     deliveryAreasJson?: unknown;
     allowNegativeStock: boolean;
     deductInventoryOnStatus: string;
@@ -78,6 +80,8 @@ export class PublicCatalogService {
     const operatingStatus = this.storeHours.evaluate({
       publicMenuEnabled: settings.publicMenuEnabled,
       acceptingPublicOrders: settings.acceptingPublicOrders,
+      storePaused: settings.storePaused,
+      storePauseReason: settings.storePauseReason,
       businessHoursJson: settings.businessHoursJson,
       closedDatesJson: (settings as unknown as { closedDatesJson?: unknown }).closedDatesJson ?? null,
       timezone,
@@ -107,6 +111,8 @@ export class PublicCatalogService {
         estimatedPrepMinutes: settings.estimatedPrepMinutes,
         deliveryAreasJson: (settings as unknown as { deliveryAreasJson?: unknown }).deliveryAreasJson ?? null,
         acceptingPublicOrders: settings.acceptingPublicOrders,
+        storePaused: settings.storePaused,
+        storePauseReason: settings.storePauseReason,
         allowNegativeStock: settings.allowNegativeStock,
         deductInventoryOnStatus: settings.deductInventoryOnStatus,
       },
