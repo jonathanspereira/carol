@@ -103,6 +103,7 @@ export interface PublicComboItem {
   quantity: number;
   optional: boolean;
   priceDelta: string;
+  priceDelta: string;
   product: {
     id: string;
     name: string;

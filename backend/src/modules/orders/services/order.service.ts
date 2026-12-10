@@ -738,7 +738,7 @@ export class OrderService {
 
     const comboCalc = this.getComboPricing().calculate(
       includedItems.map((ci) => ({
-        unitPrice: ci.product.salePrice,
+        unitPrice: groupSelections.some((group) => (group.productIds ?? []).includes(ci.productId)) ? money(0) : ci.product.salePrice,
         unitCost: ci.product.totalCost,
         quantity: ci.quantity,
         optional: false,
