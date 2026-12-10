@@ -55,7 +55,7 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
     if (!session) throw new BadRequestException('Sessão de caixa não está aberta');
     // Recheck on the server immediately before closing; never trust only the client confirmation.
     const pendingOrders = await this.prisma.order.findMany({
-      where: { companyId, status: { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] } },
+      where: { companyId, cashSessionId: id, status: { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] } },
       select: { id: true, orderNumber: true, status: true, total: true },
       orderBy: { createdAt: 'asc' },
     });
