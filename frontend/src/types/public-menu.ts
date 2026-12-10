@@ -221,6 +221,12 @@ export interface PublicCreateOrderPayload {
   paymentMethod: PaymentMethod;
   changeFor?: number;
   notes?: string;
+  couponCode?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
   idempotencyKey?: string;
   items: PublicOrderItemPayload[];
 }

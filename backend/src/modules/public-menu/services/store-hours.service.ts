@@ -6,6 +6,9 @@ export interface BusinessHourEntry {
   close?: string;
   enabled?: boolean;
   closed?: boolean;
+  /** optional single break period within the day (e.g. lunch) */
+  breakOpen?: string;
+  breakClose?: string;
 }
 
 export interface StoreOperatingStatus {
@@ -40,6 +43,16 @@ function parseMinutes(hhmm?: string): number | null {
   return h * 60 + m;
 }
 
+function getLocalDate(now: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const y = parts.find((p) => p.type === 'year')?.value ?? '1970';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}-${m}-${d}`;
+}
+
+function parseClosedDates(raw: unknown): Set<string> { return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').map((x) => x.trim()) : []); }
+
 function getLocalClock(now: Date, timeZone: string): { dayIndex: number; minutes: number } {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
@@ -62,6 +75,7 @@ export class StoreHoursService {
       publicMenuEnabled: boolean;
       acceptingPublicOrders: boolean;
       businessHoursJson: unknown;
+      closedDatesJson?: unknown;
       timezone?: string | null;
     },
     now = new Date(),
@@ -75,6 +89,8 @@ export class StoreHoursService {
         const openMin = parseMinutes(entry.open);
         const closeMin = parseMinutes(entry.close);
         const enabled = entry.closed === true ? false : entry.enabled !== false && openMin !== null && closeMin !== null;
+        const breakOpenMin = parseMinutes(entry.breakOpen);
+        const breakCloseMin = parseMinutes(entry.breakClose);
         return {
           dayIndex,
           dayLabel: DAY_LABELS[dayIndex],
@@ -82,6 +98,8 @@ export class StoreHoursService {
           close: entry.close ?? '18:00',
           openMin,
           closeMin,
+          breakOpenMin: breakOpenMin !== null && breakCloseMin !== null && breakCloseMin > breakOpenMin ? breakOpenMin : null,
+          breakCloseMin: breakOpenMin !== null && breakCloseMin !== null && breakCloseMin > breakOpenMin ? breakCloseMin : null,
           enabled,
         };
       })
@@ -106,6 +124,13 @@ export class StoreHoursService {
       };
     }
 
+    // Temporary closures / holidays: specific store-local dates where the store is closed.
+    const closedDates = parseClosedDates(opts.closedDatesJson);
+    const localDate = getLocalDate(now, timezone);
+    if (closedDates.has(localDate)) {
+      return { isOpen: false, acceptingOrders: false, reason: 'Estabelecimento fechado nesta data.', nextOpeningLabel: null, schedule };
+    }
+
     // When no schedule is configured, store is considered open if acceptingPublicOrders is true.
     let isOpen = true;
     let nextOpeningLabel: string | null = null;
@@ -117,8 +142,10 @@ export class StoreHoursService {
       const todayEntries = normalized.filter((e) => e.dayIndex === clock.dayIndex && e.enabled);
       const prevEntries = normalized.filter((e) => e.dayIndex === prevDay && e.enabled);
 
+      const onBreak = (e: { breakOpenMin: number | null; breakCloseMin: number | null }) => e.breakOpenMin !== null && e.breakCloseMin !== null && clock.minutes >= e.breakOpenMin && clock.minutes < e.breakCloseMin;
       const openInToday = todayEntries.some((e) => {
         if (e.openMin === null || e.closeMin === null) return false;
+        if (onBreak(e)) return false;
         if (e.closeMin >= e.openMin) return clock.minutes >= e.openMin && clock.minutes < e.closeMin;
         return clock.minutes >= e.openMin; // overnight window started today
       });

@@ -43,10 +43,10 @@ export const publicMenuApi = {
       `/public/menus/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`,
     ),
 
-  quoteCart: (slug: string, orderType: OrderType, items: PublicOrderItemPayload[]) =>
+  quoteCart: (slug: string, orderType: OrderType, items: PublicOrderItemPayload[], neighborhood?: string) =>
     publicFetch<PublicQuoteResponse>(`/public/menus/${encodeURIComponent(slug)}/quote`, {
       method: 'POST',
-      body: JSON.stringify({ orderType, items }),
+      body: JSON.stringify({ orderType, items, ...(neighborhood?.trim() ? { neighborhood: neighborhood.trim() } : {}) }),
     }),
 
   createOrder: (slug: string, payload: PublicCreateOrderPayload) =>

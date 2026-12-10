@@ -36,6 +36,9 @@ interface CheckoutDrawerProps {
   submitting: boolean;
   submitError: string | null;
   onSubmitOrder: (payload: PublicCreateOrderPayload) => Promise<void>;
+  /** controlled neighborhood for per-area delivery quoting */
+  neighborhoodValue?: string;
+  onNeighborhoodChange?: (v: string) => void;
 }
 
 export function CheckoutDrawer({
@@ -49,6 +52,8 @@ export function CheckoutDrawer({
   submitting,
   submitError,
   onSubmitOrder,
+  neighborhoodValue,
+  onNeighborhoodChange,
 }: CheckoutDrawerProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -56,7 +61,9 @@ export function CheckoutDrawer({
   const [postalCode, setPostalCode] = useState('');
   const [street, setStreet] = useState('');
   const [number, setNumber] = useState('');
-  const [neighborhood, setNeighborhood] = useState('');
+  const [neighborhoodInternal, setNeighborhoodInternal] = useState('');
+  const neighborhood = neighborhoodValue ?? neighborhoodInternal;
+  const setNeighborhood = (v: string) => { if (onNeighborhoodChange) onNeighborhoodChange(v); else setNeighborhoodInternal(v); };
   const [complement, setComplement] = useState('');
   const [reference, setReference] = useState('');
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
@@ -66,6 +73,7 @@ export function CheckoutDrawer({
   const [needsChange, setNeedsChange] = useState(false);
   const [changeFor, setChangeFor] = useState('');
   const [notes, setNotes] = useState('');
+  const [couponCode, setCouponCode] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Stable idempotency key per cart snapshot / checkout attempt
@@ -153,6 +161,7 @@ export function CheckoutDrawer({
       paymentMethod,
       ...(changeAmount !== undefined ? { changeFor: changeAmount } : {}),
       notes: notes.trim() || undefined,
+      couponCode: couponCode.trim() || undefined,
       idempotencyKey,
       items: toOrderPayloadItems(items),
     });
@@ -287,6 +296,12 @@ export function CheckoutDrawer({
             />
           </section>
         )}
+
+        {/* Coupon */}
+        <section className="space-y-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Cupom</h4>
+          <Input label="Código do cupom (opcional)" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="EXEMPLO10" />
+        </section>
 
         {/* Payment Method */}
         <section className="space-y-2">

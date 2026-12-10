@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsEmail, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export const RESERVED_PUBLIC_SLUGS = new Set([
   'api',
@@ -49,7 +49,7 @@ export function validatePublicSlugOrThrow(slug: string): string {
 export class UpdateSettingsDto {
   @IsOptional() @IsString() @MaxLength(160) businessName?: string;
   @IsOptional() @IsString() @MaxLength(20) cnpj?: string;
-  @IsOptional() @IsString() @MaxLength(160) email?: string;
+  @IsOptional() @IsEmail() @MaxLength(160) email?: string;
   @IsOptional() @IsString() @MaxLength(300) address?: string;
   @IsOptional() @IsString() @MaxLength(500) logoUrl?: string;
   @IsOptional() @IsString() @MaxLength(10) currency?: string;
@@ -57,6 +57,7 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() @MaxLength(20) locale?: string;
 
   @IsOptional() businessHoursJson?: unknown;
+  @IsOptional() closedDatesJson?: unknown;
   @IsOptional() paymentMethodsJson?: unknown;
 
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) taxRatePercent?: number;
@@ -83,6 +84,7 @@ export class UpdateSettingsDto {
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) minimumOrderAmount?: number;
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) defaultDeliveryFee?: number;
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) freeDeliveryThreshold?: number | null;
+  @IsOptional() deliveryAreasJson?: unknown;
   @IsOptional() @IsInt() @Min(1) @Max(480) @Type(() => Number) estimatedPrepMinutes?: number;
   @IsOptional() @IsBoolean() acceptingPublicOrders?: boolean;
 }

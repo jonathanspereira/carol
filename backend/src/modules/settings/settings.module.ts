@@ -5,14 +5,44 @@ import { CurrentTenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { UpdateSettingsDto, normalizePublicSlug, validatePublicSlugOrThrow } from './dto/settings.dto';
 
+
+const LOCAL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function isValidLocalDate(s: string): boolean { if (!LOCAL_DATE_RE.test(s)) return false; const [y, m, d] = s.split('-').map(Number); const dt = new Date(Date.UTC(y, m - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d; }
+
+export function validateClosedDates(raw: unknown): string[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new BadRequestException('closedDatesJson deve ser uma lista de datas.');
+  const out = new Set<string>();
+  for (const item of raw) { if (typeof item !== 'string') throw new BadRequestException('Data de fechamento inválida.'); const t = item.trim(); if (!isValidLocalDate(t)) throw new BadRequestException(`Data de fechamento inválida: ${t}`); out.add(t); }
+  return [...out].sort();
+}
+
+export interface DeliveryArea { name: string; fee: number }
+
+export function validateDeliveryAreas(raw: unknown): DeliveryArea[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new BadRequestException('deliveryAreasJson deve ser uma lista de áreas.');
+  const out: DeliveryArea[] = []; const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') throw new BadRequestException('Área de entrega inválida.');
+    const rec = item as Record<string, unknown>;
+    const name = String(rec.name ?? rec.neighborhood ?? rec.bairro ?? '').trim(); if (!name) throw new BadRequestException('Nome da área de entrega é obrigatório.'); if (name.length > 120) throw new BadRequestException('Nome da área muito longo.');
+    const fee = Number(rec.fee ?? rec.taxa ?? rec.deliveryFee ?? 0); if (!Number.isFinite(fee) || fee < 0) throw new BadRequestException(`Taxa inválida para a área: ${name}`);
+    const key = name.toLowerCase(); if (seen.has(key)) throw new BadRequestException(`Área duplicada: ${name}`); seen.add(key);
+    out.push({ name, fee });
+  }
+  return out;
+}
+
 const ALLOWED_FIELDS: (keyof UpdateSettingsDto)[] = [
   'businessName', 'cnpj', 'email', 'address', 'logoUrl', 'currency', 'timezone', 'locale',
   'taxRatePercent', 'defaultProfitMarginPercent', 'indirectCostPercent', 'fixedCostAllocationPercent',
   'gasElectricityAllocation', 'gasElectricityAllocationMode', 'laborCostPercent', 'orderNumberPrefix',
-  'deductInventoryOnStatus', 'allowNegativeStock', 'businessHoursJson', 'paymentMethodsJson',
+  'deductInventoryOnStatus', 'allowNegativeStock', 'businessHoursJson', 'closedDatesJson', 'paymentMethodsJson',
   'publicMenuEnabled', 'publicMenuSlug', 'bannerUrl', 'publicDescription', 'contactPhone',
   'whatsappNumber', 'publicAddress', 'deliveryEnabled', 'pickupEnabled', 'minimumOrderAmount',
   'defaultDeliveryFee', 'freeDeliveryThreshold', 'estimatedPrepMinutes', 'acceptingPublicOrders',
+  'deliveryAreasJson',
 ];
 
 @ApiTags('settings')
@@ -53,6 +83,9 @@ class SettingsController {
     for (const k of ALLOWED_FIELDS) {
       if (body[k] !== undefined) data[k] = body[k];
     }
+
+    if (body.closedDatesJson !== undefined) data.closedDatesJson = validateClosedDates(body.closedDatesJson);
+    if (body.deliveryAreasJson !== undefined) data.deliveryAreasJson = validateDeliveryAreas(body.deliveryAreasJson);
 
     if (body.publicMenuSlug !== undefined) {
       if (body.publicMenuSlug === null || body.publicMenuSlug.trim() === '') {

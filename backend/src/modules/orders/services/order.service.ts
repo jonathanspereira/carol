@@ -83,6 +83,22 @@ export class OrderService {
     return this.comboPricing ?? new ComboPricingService();
   }
 
+  /**
+   * Validate an optional active `Coupon` for this company; returns linkage + discount definition.
+   * `companyId` is always from verified tenant context; coupon codes are per-store.
+   */
+  async resolveCoupon(companyId: string, couponCodeRaw?: string | null): Promise<{ id: string; code: string; type: 'VALUE' | 'PERCENT'; value: number } | null> {
+    const raw = (couponCodeRaw ?? '').trim();
+    if (!raw) return null;
+    const code = raw.toUpperCase().replace(/\s+/g, '');
+    const coupon = await this.prisma.coupon.findFirst({ where: { companyId, code } });
+    if (!coupon || !coupon.active) throw new BadRequestException('Cupom inválido ou inativo');
+    if (coupon.expiresAt && coupon.expiresAt.getTime() < Date.now()) throw new BadRequestException('Cupom expirado');
+    return { id: coupon.id, code: coupon.code, type: coupon.type as 'VALUE' | 'PERCENT', value: Number(coupon.value) };
+  }
+
+
+
   async create(companyId: string, userId: string, dto: CreateOrderDto): Promise<unknown> {
     if (!dto.items?.length) throw new BadRequestException('Pedido deve conter itens');
     if (dto.idempotencyKey) {
@@ -97,13 +113,25 @@ export class OrderService {
       allowNegativeStock: true,
     });
 
+    const coupon = await this.resolveCoupon(companyId, dto.couponCode);
+    const explicitOrderDiscount = dto.orderDiscount !== undefined;
+    let orderDiscount: number = dto.orderDiscount ?? 0;
+    let orderDiscountType: 'VALUE' | 'PERCENT' = dto.orderDiscountType ?? 'VALUE';
+    if (coupon && !explicitOrderDiscount) { orderDiscount = coupon.value; orderDiscountType = coupon.type; }
+
     const totals = this.pricing.computeOrderTotals(prepared.pricingLines, {
       deliveryFee: dto.deliveryFee ?? 0,
-      orderDiscount: dto.orderDiscount ?? 0,
-      orderDiscountType: dto.orderDiscountType ?? 'VALUE',
+      orderDiscount,
+      orderDiscountType,
     });
     const status = (ORDER_STATUSES.includes(dto.status as OrderStatus) ? dto.status : 'DRAFT') as OrderStatus;
     const { profit } = this.pricing.computeProfit(totals.total, prepared.costTotal);
+
+    // discount attributed to the coupon (order-level discount in excess of per-line discounts)
+    let lineDiscounts = money(0);
+    for (const l of prepared.pricingLines) lineDiscounts = lineDiscounts.plus(this.pricing.computeLineTotal(l).discount);
+    const orderLevelDiscount = money(totals.discountTotal.minus(lineDiscounts));
+    const couponDiscountAmount = coupon ? (orderLevelDiscount.isNegative() ? money(0) : orderLevelDiscount) : money(0);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const orderNumber = await this.nextOrderNumber(tx, companyId);
@@ -124,6 +152,14 @@ export class OrderService {
           total: totals.total,
           costTotal: money(prepared.costTotal),
           profit,
+          couponId: coupon?.id ?? null,
+          couponCode: coupon?.code ?? null,
+          couponDiscountAmount,
+          utmSource: dto.utmSource?.trim() || null,
+          utmMedium: dto.utmMedium?.trim() || null,
+          utmCampaign: dto.utmCampaign?.trim() || null,
+          utmContent: dto.utmContent?.trim() || null,
+          utmTerm: dto.utmTerm?.trim() || null,
           notes: dto.notes,
           deliveryAddressJson: (dto.deliveryAddress ?? undefined) as Prisma.InputJsonValue,
           deliveryInstructions: dto.deliveryInstructions,
@@ -335,18 +371,33 @@ export class OrderService {
     const deliveryFee = money(dto.deliveryFee ?? order.deliveryFee);
     let orderDiscountAmount = new Decimal(0);
     const providedDiscount = dto.orderDiscount;
+    // optional `Coupon` for this order
+    let coupon: { id: string; code: string; type: 'VALUE' | 'PERCENT'; value: number } | null = null;
+    if (dto.couponCode !== undefined && dto.couponCode.trim() !== '') coupon = await this.resolveCoupon(companyId, dto.couponCode);
     if (providedDiscount !== undefined) {
       orderDiscountAmount =
         dto.orderDiscountType === 'PERCENT'
           ? money(subtotal.times(toDecimal(providedDiscount).div(100)))
           : money(toDecimal(providedDiscount));
-    } else {
+    } else if (coupon) {
+      // no explicit order-level discount → apply `Coupon` value + type
+      orderDiscountAmount =
+        (dto.orderDiscountType ?? coupon.type) === 'PERCENT'
+          ? money(subtotal.times(toDecimal(coupon.value).div(100)))
+          : money(toDecimal(coupon.value));
+    } else if (dto.couponCode === undefined) {
       orderDiscountAmount = money(order.discountTotal.minus(lineDiscounts));
+    } else {
+      orderDiscountAmount = money(0); // `couponCode: ''` clears; `couponCode` set but no coupon match already threw
     }
     const discountTotal = money(lineDiscounts.plus(orderDiscountAmount));
     let total = money(subtotal.minus(discountTotal).plus(additionsTotal).plus(deliveryFee));
     if (total.isNegative()) total = money(0);
     const { profit } = this.pricing.computeProfit(total, costTotal);
+
+    // optional coupon linkage (order-level discount + attribution); `couponCode: ''` clears
+    let couponFields: { couponId?: string | null; couponCode?: string | null; couponDiscountAmount?: Decimal } = {};
+    if (dto.couponCode !== undefined) { couponFields = { couponId: coupon?.id ?? null, couponCode: coupon?.code ?? null, couponDiscountAmount: coupon ? orderDiscountAmount : money(0) }; }
 
     await this.prisma.order.update({
       where: { id },
@@ -363,6 +414,7 @@ export class OrderService {
         total,
         profit,
         costTotal: money(costTotal),
+        ...couponFields,
       },
     });
     if (dto.items && dto.items.length && order.inventoryDeducted) {

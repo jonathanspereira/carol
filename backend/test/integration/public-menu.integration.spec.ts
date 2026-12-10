@@ -7,6 +7,7 @@ import { AuditService } from '../../src/modules/audit/audit.service';
 import { ComboPricingService } from '../../src/modules/combos/services/combo-pricing.service';
 import { InventoryDeductionService } from '../../src/modules/inventory/services/inventory-deduction.service';
 import { OrderService } from '../../src/modules/orders/services/order.service';
+import { OrderEventsService } from '../../src/modules/orders/services/order-events.service';
 import { HalfAndHalfPricingService } from '../../src/modules/pricing/services/half-and-half-pricing.service';
 import { OrderPricingService } from '../../src/modules/pricing/services/order-pricing.service';
 import { PublicCatalogService } from '../../src/modules/public-menu/services/public-catalog.service';
@@ -47,7 +48,7 @@ d('Public Online Menu Integration (DB)', () => {
       comboPricing,
     );
     catalog = new PublicCatalogService(prisma, new StoreHoursService(), comboPricing, orderPricing, orderService);
-    publicOrders = new PublicOrderService(prisma, catalog, orderPricing, orderService, audit);
+    publicOrders = new PublicOrderService(prisma, catalog, orderPricing, orderService, audit, new OrderEventsService());
 
     const ts = Date.now();
     slugA = `loja-a-${ts}`;

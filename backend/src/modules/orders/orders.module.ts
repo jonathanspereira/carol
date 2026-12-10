@@ -1,4 +1,4 @@
-import { Controller, Get, Module, Param, Patch, Post, Body, Query } from '@nestjs/common';
+import { Controller, Get, Module, Param, Patch, Post, Body, Query, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../../database/prisma.service';
 import { CurrentTenant, CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -9,12 +9,31 @@ import { PricingModule } from '../pricing/pricing.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { CombosModule } from '../combos/combos.module';
 import { OrderService } from './services/order.service';
+import { OrderEventsService } from './services/order-events.service';
+import type { Request, Response } from 'express';
 import { CreateOrderDto, UpdateOrderStatusDto } from './dto/order.dto';
 
 @ApiTags('orders')
 @Controller('orders')
-class OrdersController {
-  constructor(private readonly orders: OrderService, private readonly prisma: PrismaService) {}
+export class OrdersController {
+  constructor(private readonly orders: OrderService, private readonly prisma: PrismaService, private readonly events: OrderEventsService) {}
+
+  /** Server-Sent Events stream for new-order events; scoped to verified companyId. */
+  @Get('stream')
+  @RequirePermissions('orders.view')
+  stream(@CurrentTenant() companyId: string, @Req() req: Request, @Res() res: Response): void {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    res.write(': connected\n\n');
+    const send = (name: string, data: unknown, id?: string): void => { try { if (id) res.write(`id: ${id}\n`); res.write(`event: ${name}\n`); res.write(`data: ${JSON.stringify(data)}\n\n`); } catch { /* closed */ } };
+    const unsubscribe = this.events.subscribe(companyId, (evt) => { send(evt.event, evt, evt.eventId); });
+    const hb = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, 25000);
+    hb.unref?.();
+    req.on('close', () => { unsubscribe(); clearInterval(hb); });
+  }
 
   @Get()
   @RequirePermissions('orders.view')
@@ -111,5 +130,5 @@ class OrdersController {
   }
 }
 
-@Module({ imports: [PricingModule, InventoryModule, CombosModule], controllers: [OrdersController], providers: [OrderService], exports: [OrderService] })
+@Module({ imports: [PricingModule, InventoryModule, CombosModule], controllers: [OrdersController], providers: [OrderService, OrderEventsService], exports: [OrderService, OrderEventsService] })
 export class OrdersModule {}

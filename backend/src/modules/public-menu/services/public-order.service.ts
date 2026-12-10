@@ -5,6 +5,8 @@ import { PrismaService } from '../../../database/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { OrderPricingService } from '../../pricing/services/order-pricing.service';
 import { OrderService } from '../../orders/services/order.service';
+import { OrderEventsService } from '../../orders/services/order-events.service';
+import { randomUUID } from 'crypto';
 import { PublicCreateOrderDto } from '../dto/public-menu.dto';
 import { PublicCatalogService } from './public-catalog.service';
 import { money, toDecimal } from '../../../common/utils/money';
@@ -41,6 +43,7 @@ export class PublicOrderService {
     private readonly orderPricing: OrderPricingService,
     private readonly orders: OrderService,
     private readonly audit: AuditService,
+    private readonly events: OrderEventsService,
   ) {}
 
   async createPublicOrder(slug: string, dto: PublicCreateOrderDto, ip?: string) {
@@ -95,12 +98,27 @@ export class PublicOrderService {
       );
     }
 
-    const deliveryFee = this.catalog.computeDeliveryFee(ctx, dto.orderType, itemsTotal);
+    const deliveryFee = this.catalog.computeDeliveryFee(ctx, dto.orderType, itemsTotal, dto.orderType === 'DELIVERY' ? dto.deliveryAddress?.neighborhood : null);
+    const coupon = await this.orders.resolveCoupon(ctx.companyId, dto.couponCode);
+    const orderDiscount = coupon ? coupon.value : 0;
+    const orderDiscountType = coupon ? coupon.type : 'VALUE';
     const totals = this.orderPricing.computeOrderTotals(prepared.pricingLines, {
       deliveryFee,
-      orderDiscount: 0,
+      orderDiscount,
+      orderDiscountType,
     });
     const { profit } = this.orderPricing.computeProfit(totals.total, prepared.costTotal);
+
+    let lineDiscounts = money(0);
+    for (const l of prepared.pricingLines) lineDiscounts = lineDiscounts.plus(this.orderPricing.computeLineTotal(l).discount);
+    const orderLevelDiscount = money(totals.discountTotal.minus(lineDiscounts));
+    const couponDiscountAmount = coupon ? (orderLevelDiscount.isNegative() ? money(0) : orderLevelDiscount) : money(0);
+
+    const utmSource = (dto.utmSource ?? dto.utm_source)?.trim() || null;
+    const utmMedium = (dto.utmMedium ?? dto.utm_medium)?.trim() || null;
+    const utmCampaign = (dto.utmCampaign ?? dto.utm_campaign)?.trim() || null;
+    const utmContent = (dto.utmContent ?? dto.utm_content)?.trim() || null;
+    const utmTerm = (dto.utmTerm ?? dto.utm_term)?.trim() || null;
 
     let changeForDecimal: ReturnType<typeof money> | null = null;
     if (dto.changeFor !== undefined && dto.changeFor !== null) {
@@ -207,6 +225,14 @@ export class PublicOrderService {
           total: totals.total,
           costTotal: money(prepared.costTotal),
           profit,
+          couponId: coupon?.id ?? null,
+          couponCode: coupon?.code ?? null,
+          couponDiscountAmount,
+          utmSource,
+          utmMedium,
+          utmCampaign,
+          utmContent,
+          utmTerm,
           notes: dto.notes?.trim() || null,
           deliveryAddressJson,
           deliveryInstructions: dto.deliveryInstructions?.trim() || null,
@@ -275,6 +301,18 @@ export class PublicOrderService {
         paymentMethod: dto.paymentMethod,
         total: created.total,
       },
+    });
+
+    // Real-time notification for Gestor de Pedidos: only after successful commit; only new online orders.
+    this.events.publishOrderCreated({
+      eventId: randomUUID(),
+      event: 'order.created',
+      companyId: ctx.companyId,
+      orderId: created.id,
+      orderNumber: created.orderNumber,
+      source: 'ONLINE',
+      orderType: created.orderType,
+      createdAt: created.createdAt.toISOString(),
     });
 
     return this.getOrderTracking(trackingToken);

@@ -13,6 +13,7 @@ import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter
 import { PublicMenuController } from '../src/modules/public-menu/public-menu.controller';
 import { PublicCatalogService } from '../src/modules/public-menu/services/public-catalog.service';
 import { PublicOrderService } from '../src/modules/public-menu/services/public-order.service';
+import { OrderEventsService } from '../src/modules/orders/services/order-events.service';
 import { StoreHoursService } from '../src/modules/public-menu/services/store-hours.service';
 import { OrderPricingService } from '../src/modules/pricing/services/order-pricing.service';
 import { HalfAndHalfPricingService } from '../src/modules/pricing/services/half-and-half-pricing.service';
@@ -173,6 +174,7 @@ describe('Public Menu HTTP integration (Guards + DTO ValidationPipe + Isolation)
         OrderService,
         PublicCatalogService,
         PublicOrderService,
+        OrderEventsService,
         { provide: APP_GUARD, useClass: CsrfGuard },
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },

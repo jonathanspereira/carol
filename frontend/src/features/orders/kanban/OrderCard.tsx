@@ -37,7 +37,9 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
 
   const total = Number(order.total) || 0;
   const paid = Number(order.amountPaid ?? 0) || 0;
-  const troco = Math.max(0, paid - total); // change given back (cash); display only
+  const changeForValues = (order.payments ?? []).map((p) => Number(p.changeFor ?? 0) || 0);
+  const maxChangeFor = changeForValues.length ? Math.max(...changeForValues) : 0;
+  const troco = Math.max(0, paid - total, maxChangeFor - total); // change given back (cash); display only
   const isPaid = order.paymentStatus === 'PAID';
   const methods = [...new Set((order.payments ?? []).map((p) => PAYMENT_PT[p.method] ?? p.method))];
   const paymentLabel = methods.length ? methods.join(', ') : '—';
@@ -67,6 +69,7 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
 
       {/* order type + payment method + troco + payment status */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Badge tone="neutral">{orderType}</Badge>
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
       </div>

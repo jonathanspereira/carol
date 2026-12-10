@@ -22,6 +22,7 @@ export function OrderForm({ onSubmit, submitting, onCancel }: { onSubmit: (d: Re
   // order-LEVEL discount (not per item), separated from items
   const [orderDiscount, setOrderDiscount] = useState(0);
   const [orderDiscountType, setOrderDiscountType] = useState<DiscountType>('VALUE');
+  const [couponCode, setCouponCode] = useState(''); // optional discount coupon
   const [error, setError] = useState<string | null>(null);
 
   const valid = items.filter((i) => i.productId);
@@ -39,6 +40,7 @@ export function OrderForm({ onSubmit, submitting, onCancel }: { onSubmit: (d: Re
     onSubmit({
       customerId, orderType, deliveryFee, notes,
       orderDiscount, orderDiscountType,
+      couponCode: couponCode.trim() || undefined,
       items: valid.map((i) => ({ productId: i.productId, quantity: i.quantity })),
       status: 'PENDING',
     });
@@ -56,6 +58,7 @@ export function OrderForm({ onSubmit, submitting, onCancel }: { onSubmit: (d: Re
 
         <Card title="Valores"><div className="grid gap-3 sm:grid-cols-2">
           <Input label="Taxa de entrega (R$)" type="number" step="0.01" value={deliveryFee} onChange={(e) => setDeliveryFee(Number(e.target.value))} />
+          <Input label="Cupom (opcional)" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} />
           <div className="sm:col-span-2"><Input label="Observações" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
         </div></Card>
       </div>

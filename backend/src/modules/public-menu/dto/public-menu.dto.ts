@@ -39,6 +39,7 @@ export class PublicOrderItemDto {
 
 export class PublicQuoteDto {
   @IsEnum(['DELIVERY', 'PICKUP']) orderType!: 'DELIVERY' | 'PICKUP';
+  @IsOptional() @IsString() @MaxLength(120) neighborhood?: string;
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
@@ -70,6 +71,18 @@ export class PublicCreateOrderDto {
   @IsEnum(PaymentMethod) paymentMethod!: PaymentMethod;
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) changeFor?: number;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  @IsOptional() @IsString() @MaxLength(64) couponCode?: string;
+  @IsOptional() @IsString() @MaxLength(120) utmSource?: string;
+  @IsOptional() @IsString() @MaxLength(120) utmMedium?: string;
+  @IsOptional() @IsString() @MaxLength(160) utmCampaign?: string;
+  @IsOptional() @IsString() @MaxLength(160) utmContent?: string;
+  @IsOptional() @IsString() @MaxLength(160) utmTerm?: string;
+  // snake_case aliases for UTM capture from query params
+  @IsOptional() @IsString() @MaxLength(120) utm_source?: string;
+  @IsOptional() @IsString() @MaxLength(120) utm_medium?: string;
+  @IsOptional() @IsString() @MaxLength(160) utm_campaign?: string;
+  @IsOptional() @IsString() @MaxLength(160) utm_content?: string;
+  @IsOptional() @IsString() @MaxLength(160) utm_term?: string;
   @IsOptional() @IsString() @MaxLength(120) idempotencyKey?: string;
   @IsArray()
   @ArrayMinSize(1)

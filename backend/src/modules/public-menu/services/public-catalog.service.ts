@@ -8,6 +8,13 @@ import { PublicOrderItemDto, PublicQuoteDto } from '../dto/public-menu.dto';
 import { StoreHoursService, StoreOperatingStatus } from './store-hours.service';
 import { Decimal, money, toDecimal } from '../../../common/utils/money';
 
+function parseDeliveryAreas(raw: unknown): Array<{ name: string; fee: number }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ name: string; fee: number }> = [];
+  for (const item of raw) { if (!item || typeof item !== 'object') continue; const rec = item as Record<string, unknown>; const name = String(rec.name ?? rec.neighborhood ?? '').trim(); const fee = Number(rec.fee ?? rec.taxa ?? 0); if (name && Number.isFinite(fee) && fee >= 0) out.push({ name, fee }); }
+  return out;
+}
+
 const DEFAULT_PUBLIC_PAYMENT_METHODS: PaymentMethod[] = ['PIX', 'CASH', 'DEBIT_CARD', 'CREDIT_CARD'];
 const VALID_METHODS = new Set<PaymentMethod>(DEFAULT_PUBLIC_PAYMENT_METHODS);
 
@@ -32,6 +39,7 @@ export interface ResolvedMenuContext {
     freeDeliveryThreshold: Decimal | null;
     estimatedPrepMinutes: number;
     acceptingPublicOrders: boolean;
+    deliveryAreasJson?: unknown;
     allowNegativeStock: boolean;
     deductInventoryOnStatus: string;
   };
@@ -71,6 +79,7 @@ export class PublicCatalogService {
       publicMenuEnabled: settings.publicMenuEnabled,
       acceptingPublicOrders: settings.acceptingPublicOrders,
       businessHoursJson: settings.businessHoursJson,
+      closedDatesJson: (settings as unknown as { closedDatesJson?: unknown }).closedDatesJson ?? null,
       timezone,
     });
 
@@ -96,6 +105,7 @@ export class PublicCatalogService {
         defaultDeliveryFee: money(settings.defaultDeliveryFee),
         freeDeliveryThreshold: settings.freeDeliveryThreshold != null ? money(settings.freeDeliveryThreshold) : null,
         estimatedPrepMinutes: settings.estimatedPrepMinutes,
+        deliveryAreasJson: (settings as unknown as { deliveryAreasJson?: unknown }).deliveryAreasJson ?? null,
         acceptingPublicOrders: settings.acceptingPublicOrders,
         allowNegativeStock: settings.allowNegativeStock,
         deductInventoryOnStatus: settings.deductInventoryOnStatus,
@@ -306,7 +316,7 @@ export class PublicCatalogService {
       orderDiscount: 0,
     });
     const subtotalWithAdditions = money(preDeliveryTotals.subtotal.plus(preDeliveryTotals.additionsTotal));
-    const deliveryFee = this.computeDeliveryFee(ctx, dto.orderType, subtotalWithAdditions);
+    const deliveryFee = this.computeDeliveryFee(ctx, dto.orderType, subtotalWithAdditions, (dto as PublicQuoteDto).neighborhood);
     const totals = this.orderPricing.computeOrderTotals(prepared.pricingLines, {
       deliveryFee,
       orderDiscount: 0,
@@ -337,11 +347,17 @@ export class PublicCatalogService {
     }
   }
 
-  computeDeliveryFee(ctx: ResolvedMenuContext, orderType: 'DELIVERY' | 'PICKUP', itemsTotal: Decimal): Decimal {
+  computeDeliveryFee(ctx: ResolvedMenuContext, orderType: 'DELIVERY' | 'PICKUP', itemsTotal: Decimal, neighborhood?: string | null): Decimal {
     if (orderType !== 'DELIVERY') return money(0);
-    if (ctx.settings.freeDeliveryThreshold && itemsTotal.gte(ctx.settings.freeDeliveryThreshold)) {
-      return money(0);
+    const areas = parseDeliveryAreas(ctx.settings.deliveryAreasJson);
+    let areaMatch: { name: string; fee: number } | null = null;
+    if (areas.length > 0) {
+      const wanted = (neighborhood ?? '').trim().toLowerCase(); if (!wanted) throw new BadRequestException('Informe o bairro para calcular a entrega.');
+      areaMatch = areas.find((a) => a.name.trim().toLowerCase() === wanted) ?? null;
+      if (!areaMatch) throw new BadRequestException('Bairro não atendido para entrega.');
     }
+    if (ctx.settings.freeDeliveryThreshold && itemsTotal.gte(ctx.settings.freeDeliveryThreshold)) return money(0);
+    if (areaMatch) return money(areaMatch.fee);
     return money(ctx.settings.defaultDeliveryFee);
   }
 

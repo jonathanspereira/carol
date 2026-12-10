@@ -1,4 +1,5 @@
 'use client';
+import { captureUtmFromLocation, readUtmAttribution } from '@/lib/utm';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -49,6 +50,7 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [checkoutNeighborhood, setCheckoutNeighborhood] = useState('');
 
   const [quote, setQuote] = useState<PublicQuoteResponse | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -66,6 +68,9 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
 
   const cart = usePublicCart(slug, menu);
 
+  // UTM attribution: capture query params + persist through checkout
+  useEffect(() => { captureUtmFromLocation(slug); }, [slug]);
+
   // Server-authoritative cart quote whenever cart or orderType changes
   useEffect(() => {
     if (!menu || cart.items.length === 0 || cart.hasUnavailableItems) {
@@ -76,7 +81,7 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
     let cancelled = false;
     setQuoteLoading(true);
     publicMenuApi
-      .quoteCart(slug, orderType, toOrderPayloadItems(cart.items))
+      .quoteCart(slug, orderType, toOrderPayloadItems(cart.items), orderType === 'DELIVERY' ? checkoutNeighborhood : undefined)
       .then((q) => {
         if (!cancelled) {
           setQuote(q);
@@ -95,7 +100,7 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [slug, menu, orderType, cart.items, cart.hasUnavailableItems]);
+  }, [slug, menu, orderType, cart.items, cart.hasUnavailableItems, checkoutNeighborhood]);
 
   const normalizedSearch = search.trim().toLowerCase();
 
@@ -184,7 +189,7 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
     setSubmittingOrder(true);
     setSubmitError(null);
     try {
-      const created = await publicMenuApi.createOrder(slug, payload);
+      const created = await publicMenuApi.createOrder(slug, { ...payload, ...readUtmAttribution(slug) });
       cart.clearCart();
       setCheckoutOpen(false);
       router.push(`/cardapio/${slug}/pedido/${created.trackingToken}`);
@@ -358,6 +363,8 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
         submitting={submittingOrder}
         submitError={submitError}
         onSubmitOrder={handleSubmitOrder}
+        neighborhoodValue={checkoutNeighborhood}
+        onNeighborhoodChange={setCheckoutNeighborhood}
       />
     </div>
   );

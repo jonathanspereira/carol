@@ -1,13 +1,14 @@
 'use client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { API_BASE_URL } from '@/config';
 import { KANBAN_COLUMNS, stageForStatus, dropStatusFor, type KanbanStage, type OrderStatus } from './stages';
 import { KanbanColumn } from './KanbanColumn';
 import { OrderReviewModal } from './OrderReviewModal';
 import { PaymentModal } from './PaymentModal';
 import type { KanbanOrder } from './OrderCard';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOrderNotifications } from '@/features/orders/useOrderNotifications';
 
 export function OrdersKanban({ search }: { search: string }) {
@@ -17,12 +18,29 @@ export function OrdersKanban({ search }: { search: string }) {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['orders-kanban', search],
     queryFn: () => api.get<{ data: KanbanOrder[] } | KanbanOrder[]>(`/orders?pageSize=100${search ? `&search=${encodeURIComponent(search)}` : ''}`).then((r) => (Array.isArray(r) ? r : r.data)),
+    refetchInterval: 30000, // reliable polling fallback + reconnection reconciliation; SSE pushes instantly
+    refetchIntervalInBackground: true,
   });
   const orders = data ?? [];
-  // incoming ONLINE order sound + dedup + autoplay
-  const { soundBlocked } = useOrderNotifications(orders);
+  // incoming ONLINE order sound + dedup + autoplay; `initialized` prevents replaying existing orders on refresh
+  const { soundBlocked } = useOrderNotifications(orders, !isLoading && !isError);
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['orders-kanban'] });
+  const invalidate = () => { qc.invalidateQueries({ queryKey: ['orders-kanban'] }); qc.invalidateQueries({ queryKey: ['orders'] }); };
+
+  // Real-time incoming-order events (SSE) scoped server-side to verified companyId; no replay of existing; no status events.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let es: EventSource | null = null;
+    const reconcile = () => invalidate();
+    try {
+      es = new EventSource(`${API_BASE_URL}/orders/stream`, { withCredentials: true });
+      es.addEventListener('order.created', reconcile as EventListener);
+      es.onopen = reconcile; // re-fetch on (re)connection; `useOrderNotifications` dedups already-seen ids; no sound replay
+      es.onerror = () => { /* EventSource auto-reconnects; `refetchInterval` polling continues; no duplicate sound */ };
+    } catch { /* SSE unavailable; polling fallback */ }
+    return () => { try { es?.close(); } catch { /* ignore */ } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qc]);
   const listKey = ['orders-kanban', search] as const;
 
   // OPTIMISTIC status change: update UI first (fast), then CONFIRM in DB; rollback on error.

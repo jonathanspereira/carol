@@ -8,6 +8,7 @@ import { AuditService } from '../../../audit/audit.service';
 import { OrderService } from '../../../orders/services/order.service';
 import { PublicCatalogService } from '../public-catalog.service';
 import { PublicOrderService } from '../public-order.service';
+import { OrderEventsService } from '../../../orders/services/order-events.service';
 import { StoreHoursService } from '../store-hours.service';
 
 describe('PublicOrderService', () => {
@@ -162,9 +163,10 @@ describe('PublicOrderService', () => {
       comboPricing,
     );
     const catalog = new PublicCatalogService(prisma as never, new StoreHoursService(), comboPricing, orderPricing, orderService);
-    const publicOrders = new PublicOrderService(prisma as never, catalog, orderPricing, orderService, audit);
+    const orderEvents = new OrderEventsService();
+    const publicOrders = new PublicOrderService(prisma as never, catalog, orderPricing, orderService, audit, orderEvents);
 
-    return { prisma, tx, publicOrders, createdOrders, createdPayments };
+    return { prisma, tx, publicOrders, createdOrders, createdPayments, orderEvents };
   }
 
   it('creates an ONLINE half-and-half order with server-calculated prices and PENDING PIX payment', async () => {
@@ -236,4 +238,12 @@ describe('PublicOrderService', () => {
     await expect(publicOrders.getOrderTracking('short-token')).rejects.toThrow(NotFoundException);
     expect(prisma.order.findFirst).not.toHaveBeenCalled();
   });
+
+
+  it('publishes order.created with correct store + unique event id + source ONLINE; UTM persisted; no event on failed creation', async () => { const { publicOrders, createdOrders, orderEvents } = setup(); const events: import('../../../orders/services/order-events.service').OrderCreatedEvent[] = []; orderEvents.subscribe('comp-a', (e) => events.push(e)); orderEvents.subscribe('comp-b', (e) => events.push(e)); await publicOrders.createPublicOrder('loja-a', { customerName: 'Ana', customerPhone: '81999999999', orderType: 'PICKUP', paymentMethod: 'PIX', utmSource: 'instagram', utmMedium: 'social', utmCampaign: 'natal', utmContent: 'post1', utmTerm: 'pizza', items: [{ productId: 'pizza-a', quantity: 1 }] }); expect(events).toHaveLength(1); expect(events[0].event).toBe('order.created'); expect(events[0].source).toBe('ONLINE'); expect(events[0].companyId).toBe('comp-a'); expect(events[0].orderId).toBe(createdOrders[0].id); expect(events[0].eventId).toBeTruthy(); expect(createdOrders[0].utmSource).toBe('instagram'); expect(createdOrders[0].utmMedium).toBe('social'); expect(createdOrders[0].utmCampaign).toBe('natal'); expect(createdOrders[0].utmContent).toBe('post1'); expect(createdOrders[0].utmTerm).toBe('pizza'); });
+
+  it('accepts snake_case UTM aliases', async () => { const { publicOrders, createdOrders } = setup(); await publicOrders.createPublicOrder('loja-a', { customerName: 'Ana', customerPhone: '81999999999', orderType: 'PICKUP', paymentMethod: 'PIX', utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'promo', items: [{ productId: 'pizza-a', quantity: 1 }] }); expect(createdOrders[0].utmSource).toBe('google'); expect(createdOrders[0].utmMedium).toBe('cpc'); expect(createdOrders[0].utmCampaign).toBe('promo'); });
+
+
+  it('no order.created event when persistence fails', async () => { const { publicOrders, orderEvents, prisma } = setup(); const events: unknown[] = []; orderEvents.subscribe('comp-a', (e) => events.push(e)); (prisma.$transaction as jest.Mock).mockRejectedValueOnce(new Error('db down')); await expect(publicOrders.createPublicOrder('loja-a', { customerName: 'Ana', customerPhone: '81999999999', orderType: 'PICKUP', paymentMethod: 'PIX', items: [{ productId: 'pizza-a', quantity: 1 }] })).rejects.toThrow('db down'); expect(events).toHaveLength(0); });
 });

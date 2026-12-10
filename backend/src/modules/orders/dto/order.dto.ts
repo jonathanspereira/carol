@@ -41,6 +41,12 @@ export class CreateOrderDto {
   @IsOptional() @IsEnum(['VALUE', 'PERCENT']) orderDiscountType?: 'VALUE' | 'PERCENT';
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) deliveryFee?: number;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @IsOptional() @IsString() @MaxLength(64) couponCode?: string;
+  @IsOptional() @IsString() @MaxLength(120) utmSource?: string;
+  @IsOptional() @IsString() @MaxLength(120) utmMedium?: string;
+  @IsOptional() @IsString() @MaxLength(160) utmCampaign?: string;
+  @IsOptional() @IsString() @MaxLength(160) utmContent?: string;
+  @IsOptional() @IsString() @MaxLength(160) utmTerm?: string;
   @IsOptional() @IsString() @MaxLength(500) deliveryInstructions?: string;
   @IsOptional() deliveryAddress?: unknown;
   @IsOptional() @IsString() estimatedDeliveryAt?: string;

@@ -154,6 +154,19 @@ enum PasswordResetStatus {
   EXPIRED
 }
 
+enum CouponType {
+  VALUE
+  PERCENT
+}
+
+enum RecurrenceInterval {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
 // --------------------------------------------------------------------------
 // Tenancy & access control
 // --------------------------------------------------------------------------
@@ -300,6 +313,8 @@ model CompanySettings {
 
   // Business hours (JSON array of {day, open, close})
   businessHoursJson Json?
+  // Temporary closures / holidays: array of YYYY-MM-DD dates (store-local); store closed these dates
+  closedDatesJson Json?
 
   // Payments
   paymentMethodsJson Json? // enabled methods
@@ -336,6 +351,8 @@ model CompanySettings {
   freeDeliveryThreshold Decimal? @db.Decimal(14, 2)
   estimatedPrepMinutes  Int      @default(30)
   acceptingPublicOrders Boolean  @default(true)
+  // Delivery areas: array of { name: string; fee: number }. When non-empty, only listed neighborhoods are served.
+  deliveryAreasJson Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -696,6 +713,15 @@ model Order {
   amountPaid           Decimal       @default(0) @db.Decimal(14, 2)
   amountRefunded       Decimal       @default(0) @db.Decimal(14, 2)
   notes                String?
+  // optional discount coupon linkage + attribution
+  couponId             String?
+  couponCode           String?       @db.VarChar(64)
+  couponDiscountAmount Decimal       @default(0) @db.Decimal(14, 2)
+  utmSource            String?       @db.VarChar(120) @map("utm_source")
+  utmMedium            String?       @db.VarChar(120) @map("utm_medium")
+  utmCampaign          String?       @db.VarChar(160) @map("utm_campaign")
+  utmContent           String?       @db.VarChar(160) @map("utm_content")
+  utmTerm              String?       @db.VarChar(160) @map("utm_term")
   // delivery snapshot
   deliveryAddressJson  Json?
   deliveryInstructions String?
@@ -710,6 +736,7 @@ model Order {
   cancellationReason   String?
 
   customer    Customer?    @relation(fields: [customerId], references: [id])
+  coupon      Coupon?      @relation(fields: [couponId], references: [id], onDelete: SetNull)
   items       OrderItem[]
   payments    Payment[]
   refunds     Refund[]
@@ -723,7 +750,9 @@ model Order {
   @@index([companyId, source])
   @@index([companyId, paymentStatus])
   @@index([companyId, createdAt])
+  @@index([companyId, couponCode])
   @@index([customerId])
+  @@index([couponId])
   @@index([cashSessionId])
 }
 
@@ -1041,4 +1070,50 @@ model AuditLog {
   @@index([userId])
   @@index([createdAt])
   @@index([action])
+}
+
+
+// --------------------------------------------------------------------------
+// Coupons (optional order discount linkage + reporting)
+// --------------------------------------------------------------------------
+
+model Coupon {
+  id          String     @id @default(uuid())
+  companyId   String
+  code        String     @db.VarChar(64)
+  name        String?    @db.VarChar(160)
+  type        CouponType @default(VALUE)
+  value       Decimal    @default(0) @db.Decimal(14, 2)
+  active      Boolean    @default(true)
+  expiresAt   DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  orders Order[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@index([companyId, active])
+}
+
+// --------------------------------------------------------------------------
+// Recurring fixed costs (Custos Fixos) — schedule rows; materialized Expenses keep history
+// --------------------------------------------------------------------------
+
+model RecurringExpense {
+  id          String              @id @default(uuid())
+  companyId   String
+  description String              @db.VarChar(200)
+  amount      Decimal             @db.Decimal(14, 2)
+  category    ExpenseCategory     @default(OPERATIONAL)
+  recurrence  RecurrenceInterval  @default(MONTHLY)
+  dueDate     DateTime?           // next due / anchor date
+  active      Boolean             @default(true)
+  lastRunAt   DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([companyId, description])
+  @@index([companyId])
+  @@index([companyId, active])
 }

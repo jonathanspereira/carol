@@ -22,6 +22,7 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
 
   const [splits, setSplits] = useState<Split[]>([{ method: 'PIX', amount: 0, installments: 1 }]);
   const [coupon, setCoupon] = useState('');
+  const [changeFor, setChangeFor] = useState(''); // CASH: value customer will pay / for change
   const [discountType, setDiscountType] = useState<'VALUE' | 'PERCENT'>('PERCENT');
   const [discount, setDiscount] = useState(0);
 
@@ -36,16 +37,16 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
   const invalidate = () => { qc.invalidateQueries({ queryKey: ['orders-kanban'] }); qc.invalidateQueries({ queryKey: ['order', orderId] }); };
 
   const applyDiscount = useMutation({
-    mutationFn: () => api.patch(`/orders/${orderId}`, { orderDiscount: discount, orderDiscountType: discountType }),
+    mutationFn: () => { const hasCoupon = !!coupon.trim(); const payload: Record<string, unknown> = { orderDiscountType: discountType, couponCode: hasCoupon ? coupon.trim() : '' }; if (discount > 0 || !hasCoupon) payload.orderDiscount = discount; return api.patch(`/orders/${orderId}`, payload); },
     onSuccess: invalidate, onError: (e) => error(e instanceof Error ? e.message : 'Erro ao aplicar desconto'),
   });
 
   const register = useMutation({
     mutationFn: async () => {
       // apply coupon/discount first (adjust order total), then register split payments
-      if (coupon.trim() || discount > 0) { await api.patch(`/orders/${orderId}`, { orderDiscount: discount, orderDiscountType: discountType }); }
+      if (coupon.trim() || discount > 0) { const hasCoupon = !!coupon.trim(); const payload: Record<string, unknown> = { orderDiscountType: discountType, couponCode: hasCoupon ? coupon.trim() : '' }; if (discount > 0 || !hasCoupon) payload.orderDiscount = discount; await api.patch(`/orders/${orderId}`, payload); }
       for (const s of splits.filter((x) => x.amount > 0)) {
-        await api.post('/payments', { orderId, method: s.method, amount: s.amount, installments: s.method === 'CREDIT_CARD' ? s.installments : 1, cardType: s.method === 'CREDIT_CARD' ? 'CREDIT' : s.method === 'DEBIT_CARD' ? 'DEBIT' : 'NOT_APPLICABLE', confirmed: s.method !== 'PIX' });
+        await api.post('/payments', { orderId, method: s.method, amount: s.amount, installments: s.method === 'CREDIT_CARD' ? s.installments : 1, cardType: s.method === 'CREDIT_CARD' ? 'CREDIT' : s.method === 'DEBIT_CARD' ? 'DEBIT' : 'NOT_APPLICABLE', confirmed: s.method !== 'PIX', ...(s.method === 'CASH' && changeFor.trim() ? { changeFor: Number(changeFor.replace(',', '.')) || 0 } : {}) });
       }
     },
     onSuccess: () => { success('Pagamento registrado'); invalidate(); onClose(); },
@@ -86,6 +87,9 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
         </div>
         <p className="mt-1 text-xs text-ink-muted">Soma dos pagamentos: {formatCurrency(splitsSum)}</p>
       </div>
+      {splits.some((s) => s.method === 'CASH' && s.amount > 0) && (
+        <div className="grid gap-2 sm:grid-cols-2"><Input label="Recebido em dinheiro (para troco)" type="number" step="0.01" min={0} value={changeFor} onChange={(e) => setChangeFor(e.target.value)} placeholder="Opcional" /></div>
+      )}
       <Badge tone={order.paymentStatus === 'PAID' ? 'success' : 'warning'}>{order.paymentStatus === 'PAID' ? 'Pago' : 'A cobrar'}</Badge>
     </div>}
   </Modal>;
