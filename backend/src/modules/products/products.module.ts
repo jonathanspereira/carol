@@ -18,7 +18,7 @@ class ProductDto {
   @IsOptional() @IsString() sku?: string | null;
   @IsOptional() @IsString() barcode?: string | null;
   @IsNumber() @Type(() => Number) salePrice!: number;
-  @IsOptional() channelPrices?: Record<string, unknown>;
+  @IsOptional() channelPrices?: Prisma.InputJsonValue;
   @IsOptional() @IsNumber() @Type(() => Number) costPrice?: number;
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsBoolean() available?: boolean;
@@ -119,9 +119,10 @@ class ProductsController {
     if (dto.categoryId) {
       await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
     }
+    const { channelPrices, ...productFields } = dto;
     const updateData: Prisma.ProductUncheckedUpdateInput = {
-      ...dto,
-      ...(dto.channelPrices !== undefined ? { channelPrices: dto.channelPrices as Prisma.InputJsonValue } : {}),
+      ...productFields,
+      ...(channelPrices !== undefined ? { channelPrices } : {}),
     };
     await this.prisma.product.update({ where: { id }, data: updateData });
     await this.products.recomputeCost(companyId, id);
