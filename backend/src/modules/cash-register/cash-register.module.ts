@@ -39,7 +39,6 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
     const payments = await this.prisma.payment.findMany({ where: { companyId, status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] }, OR: [
       { cashSessionId: sessionId },
       { order: { cashSessionId: sessionId } },
-      { confirmedAt: { gte: session.openedAt, lte: receivedUntil } },
     ] }, select: { method: true, amount: true, feeAmount: true, netAmount: true } });
     return this.aggregateReceipts(payments);
   }

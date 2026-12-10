@@ -126,7 +126,7 @@ class IngredientsController {
       });
       await tx.ingredient.update({ where: { id }, data: { averageCost: newAverageCost } });
       return created;
-    });
+    }, { isolationLevel: 'Serializable' });
 
     // Reprice every product whose recipe consumes this ingredient.
     const recipeRows = await this.prisma.recipeItem.findMany({

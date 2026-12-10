@@ -75,7 +75,7 @@ class InventoryController {
         await tx.ingredient.update({ where: { id: inv.ingredientId }, data: { averageCost: nextUnitCost } });
       }
       return { updated, ingredientId: inv.ingredientId, productId: inv.productId };
-    });
+    }, { isolationLevel: 'Serializable' });
     if (result.ingredientId && type === 'PURCHASE' && unitCost !== undefined) {
       const rows = await this.prisma.recipeItem.findMany({
         where: { ingredientId: result.ingredientId, companyId },
