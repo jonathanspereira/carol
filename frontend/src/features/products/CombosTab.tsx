@@ -170,7 +170,7 @@ export function CombosTab() {
             <Button variant="outline" onClick={() => setOpen(false)}>
               Cancelar
             </Button>
-            <Button loading={saveCombo.isPending} onClick={() => saveCombo.mutate()} disabled={!name.trim() || !items.some((i) => i.productId)}>
+            <Button loading={saveCombo.isPending} onClick={() => saveCombo.mutate()} disabled={!name.trim() || !anchorProductId || !items.some((i) => i.productId)}>
               Salvar combo
             </Button>
           </>

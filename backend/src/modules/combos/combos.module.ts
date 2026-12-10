@@ -90,7 +90,8 @@ class CombosController {
   private async saveCombo(companyId: string, id: string | null, dto: ComboDto) {
     if (!dto.items?.length) throw new BadRequestException('Combo deve conter ao menos um item');
     const uniqueProductIds = [...new Set(dto.items.map((i) => i.productId))];
-    if (dto.anchorProductId && !dto.items.some((i) => i.productId === dto.anchorProductId && !i.optional)) throw new BadRequestException('O item âncora deve ser um item fixo do combo.');
+    if (!dto.anchorProductId) throw new BadRequestException('Defina o item âncora do combo.');
+    if (!dto.items.some((i) => i.productId === dto.anchorProductId && !i.optional)) throw new BadRequestException('O item âncora deve ser um item fixo do combo.');
     const optionalIds = new Set(dto.items.filter((i) => i.optional).map((i) => i.productId));
     for (const group of dto.choiceGroups ?? []) {
       if (!group.id || !group.name?.trim() || !Array.isArray(group.productIds) || !group.productIds.length) throw new BadRequestException('Cada grupo precisa de nome e ao menos uma opção.');
