@@ -223,7 +223,7 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
 
   return (
     <div className="min-h-screen bg-surface-subtle pb-24">
-      <MenuHeader company={menu.company} operatingStatus={menu.operatingStatus} slug={slug} />
+      <MenuHeader company={menu.company} operatingStatus={menu.operatingStatus} />
 
       <CategoryNav
         categories={menu.categories}

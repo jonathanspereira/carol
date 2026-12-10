@@ -10,10 +10,9 @@ import type { PublicCompanyInfo, StoreOperatingStatus } from '@/types/public-men
 interface MenuHeaderProps {
   company: PublicCompanyInfo;
   operatingStatus: StoreOperatingStatus;
-  slug: string;
 }
 
-export function MenuHeader({ company, operatingStatus, slug }: MenuHeaderProps) {
+export function MenuHeader({ company, operatingStatus }: MenuHeaderProps) {
   const [showHours, setShowHours] = useState(false);
 
   const minOrder = Number(company.minimumOrderAmount) || 0;
@@ -74,7 +73,7 @@ export function MenuHeader({ company, operatingStatus, slug }: MenuHeaderProps) 
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <CustomerAccountPanel slug={slug} />
+            <CustomerAccountPanel slug={company.slug} />
             {whatsappDigits && (
               <a
                 href={`https://wa.me/${whatsappDigits}`}

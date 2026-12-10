@@ -8,7 +8,7 @@ import { formatCurrency, formatDateTime } from '@/lib/format';
 import { stageForStatus, nextStage, type OrderStatus, type KanbanStage } from './stages';
 
 export interface KanbanOrder {
-  id: string; orderNumber: string; total: string; status: string; paymentStatus: string; createdAt: string; cancellationReason?: string | null;
+  id: string; orderNumber: string; total: string; status: string; paymentStatus: string; createdAt: string; cancellationReason?: string | null; couponCode?: string | null; couponDiscountAmount?: string | number | null;
   orderType?: string; source?: 'INTERNAL' | 'ONLINE'; amountPaid?: string;
   customer?: { name: string; phone?: string | null } | null;
   payments?: { method: string; amount: string; status?: string; changeFor?: string | null }[];
