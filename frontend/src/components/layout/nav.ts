@@ -23,9 +23,11 @@ export const NAV_ITEMS: NavItem[] = [
     { href: '/reports', label: 'Visão geral', permission: 'reports.view' },
   ] },
   { href: '/admin-loja', label: 'Administrar Loja', icon: Store, permission: 'settings.view', children: [
-    { href: '/admin-loja', label: 'Dados da loja', permission: 'settings.view' },
-    { href: '/admin-loja', label: 'Horários', permission: 'settings.view' },
-    { href: '/admin-loja', label: 'Entrega e pagamento', permission: 'settings.view' },
-    { href: '/admin-loja', label: 'Custos fixos e usuários', permission: 'settings.view' },
+    { href: '/admin-loja?tab=dados', label: 'Dados da loja', permission: 'settings.view' },
+    { href: '/admin-loja?tab=horarios', label: 'Horários', permission: 'settings.view' },
+    { href: '/admin-loja?tab=entrega', label: 'Entrega', permission: 'settings.view' },
+    { href: '/admin-loja?tab=pagamento', label: 'Pagamento', permission: 'settings.view' },
+    { href: '/admin-loja?tab=custos', label: 'Custos fixos', permission: 'settings.view' },
+    { href: '/admin-loja?tab=usuarios', label: 'Usuários', permission: 'settings.view' },
   ] },
 ];

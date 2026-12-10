@@ -1,9 +1,101 @@
 'use client';
-import { formatNumber } from '@/lib/format';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
-import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, ShoppingBag } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { DataTable } from '@/components/ui/DataTable';
+import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
+import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/api';
+import { formatCurrency, formatNumber } from '@/lib/format';
 
-interface Ingredient{id:string;name:string;baseUnit:string;averageCost:string;inventory?:{currentQuantity:string};}
-export function InsumosTab(){const{data,isLoading,isError}=useQuery({queryKey:['ingredients'],queryFn:()=>api.get<Ingredient[]>('/ingredients')});const rows=data??[];if(isLoading)return <LoadingState/>;if(isError)return <ErrorState/>;if(!rows.length)return <EmptyState title="Nenhum insumo"/>;return <DataTable rowKey={(i)=>i.id} data={rows} columns={[{key:'name',header:'Insumo'},{key:'baseUnit',header:'Unidade'},{key:'averageCost',header:'Custo médio',render:(i)=>formatNumber(i.averageCost,4)},{key:'stock',header:'Estoque',render:(i)=>`${formatNumber(i.inventory?.currentQuantity??0)} ${i.baseUnit}`}]}/>;}
+interface Ingredient {
+  id: string;
+  name: string;
+  baseUnit: string;
+  purchaseUnit?: string | null;
+  conversionFactor?: string | number;
+  averageCost: string;
+  inventory?: { currentQuantity: string; minQuantity?: string };
+}
+
+export function InsumosTab() {
+  const qc = useQueryClient();
+  const { success, error } = useToast();
+  const [mode, setMode] = useState<'create' | 'purchase' | null>(null);
+  const [selected, setSelected] = useState<Ingredient | null>(null);
+  const [name, setName] = useState('');
+  const [baseUnit, setBaseUnit] = useState('g');
+  const [purchaseUnit, setPurchaseUnit] = useState('kg');
+  const [conversionFactor, setConversionFactor] = useState('1000');
+  const [quantity, setQuantity] = useState('');
+  const [purchaseTotal, setPurchaseTotal] = useState('');
+  const [supplier, setSupplier] = useState('');
+
+  const { data = [], isLoading, isError } = useQuery({
+    queryKey: ['ingredients'],
+    queryFn: () => api.get<Ingredient[]>('/ingredients'),
+  });
+
+  const reset = () => {
+    setMode(null); setSelected(null); setName(''); setBaseUnit('g'); setPurchaseUnit('kg');
+    setConversionFactor('1000'); setQuantity(''); setPurchaseTotal(''); setSupplier('');
+  };
+  const createIngredient = useMutation({
+    mutationFn: () => api.post('/ingredients', { name: name.trim(), baseUnit, purchaseUnit, conversionFactor: Number(conversionFactor) || 1 }),
+    onSuccess: () => { success('Insumo cadastrado'); qc.invalidateQueries({ queryKey: ['ingredients'] }); reset(); },
+    onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível cadastrar o insumo'),
+  });
+  const registerPurchase = useMutation({
+    mutationFn: () => selected ? api.post(`/ingredients/${selected.id}/purchases`, {
+      quantity: Number(quantity), unit: selected.purchaseUnit || selected.baseUnit,
+      totalCost: Number(purchaseTotal), supplier: supplier.trim() || undefined,
+    }) : Promise.reject(new Error('Selecione um insumo')),
+    onSuccess: () => { success('Compra registrada e custo médio atualizado'); qc.invalidateQueries({ queryKey: ['ingredients'] }); qc.invalidateQueries({ queryKey: ['products'] }); reset(); },
+    onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível registrar a compra'),
+  });
+
+  if (isLoading) return <LoadingState />;
+  if (isError) return <ErrorState />;
+
+  return <>
+    <div className="mb-3 flex flex-wrap justify-end gap-2">
+      <Button size="sm" variant="outline" onClick={() => setMode('purchase')} disabled={!data.length} icon={<ShoppingBag className="h-4 w-4" />}>Registrar compra</Button>
+      <Button size="sm" onClick={() => setMode('create')} icon={<Plus className="h-4 w-4" />}>Novo insumo</Button>
+    </div>
+    {!data.length ? <EmptyState title="Nenhum insumo cadastrado" description="Cadastre os ingredientes e matérias-primas usados nas fichas técnicas." /> : <DataTable rowKey={(i) => i.id} data={data} columns={[
+      { key: 'name', header: 'Insumo' },
+      { key: 'baseUnit', header: 'Unidade base' },
+      { key: 'purchaseUnit', header: 'Unidade de compra', render: (i) => i.purchaseUnit || i.baseUnit },
+      { key: 'averageCost', header: 'Custo médio / unidade base', render: (i) => formatCurrency(i.averageCost) },
+      { key: 'stock', header: 'Estoque', render: (i) => `${formatNumber(i.inventory?.currentQuantity ?? 0)} ${i.baseUnit}` },
+      { key: 'action', header: 'Ação', render: (i) => <Button size="sm" variant="outline" onClick={() => { setSelected(i); setMode('purchase'); }}>Comprar</Button> },
+    ]} />}
+    <Modal open={mode === 'create'} onClose={reset} title="Cadastrar insumo" className="max-w-lg">
+      <div className="space-y-3">
+        <Input label="Nome do insumo" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Mussarela" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="Unidade base (g, ml, un)" value={baseUnit} onChange={(e) => setBaseUnit(e.target.value)} />
+          <Input label="Unidade de compra (kg, L, pacote)" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} />
+          <Input label="Conversão para unidade base" type="number" min="0.000001" step="0.001" value={conversionFactor} onChange={(e) => setConversionFactor(e.target.value)} />
+        </div>
+        <p className="text-xs text-ink-muted">Exemplo: 1 kg = 1.000 g. Informe quantas unidades base existem em uma unidade de compra.</p>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={reset}>Cancelar</Button><Button loading={createIngredient.isPending} disabled={!name.trim() || !baseUnit.trim()} onClick={() => createIngredient.mutate()}>Salvar insumo</Button></div>
+      </div>
+    </Modal>
+    <Modal open={mode === 'purchase'} onClose={reset} title={selected ? `Registrar compra · ${selected.name}` : 'Registrar compra'} className="max-w-lg">
+      <div className="space-y-3">
+        {!selected && <div className="grid gap-2">{data.map((item) => <button key={item.id} type="button" onClick={() => setSelected(item)} className="rounded-md border border-line p-3 text-left text-sm hover:bg-surface-muted">{item.name} · {item.purchaseUnit || item.baseUnit}</button>)}</div>}
+        {selected && <>
+          <p className="text-sm text-ink-muted">Custo médio atual: {formatCurrency(selected.averageCost)} por {selected.baseUnit}.</p>
+          <Input label={`Quantidade comprada (${selected.purchaseUnit || selected.baseUnit})`} type="number" min="0.001" step="0.001" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+          <Input label="Valor total pago (R$)" type="number" min="0" step="0.01" value={purchaseTotal} onChange={(e) => setPurchaseTotal(e.target.value)} />
+          <Input label="Fornecedor (opcional)" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
+          <div className="flex justify-end gap-2"><Button variant="outline" onClick={reset}>Cancelar</Button><Button loading={registerPurchase.isPending} disabled={Number(quantity) <= 0 || Number(purchaseTotal) < 0 || !purchaseTotal} onClick={() => registerPurchase.mutate()}>Registrar compra</Button></div>
+        </>}
+      </div>
+    </Modal>
+  </>;
+}

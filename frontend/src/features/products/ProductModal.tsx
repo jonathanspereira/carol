@@ -51,6 +51,7 @@ interface Product {
   options?: Option[];
 }
 interface RecipeItem { id: string; ingredientId: string; quantity: string; unit: string; wasteFactorPercent?: string; ingredient?: { name: string }; }
+interface IngredientOption { id: string; name: string; baseUnit: string; averageCost: string; }
 interface Recipe { id: string; yieldQuantity: string; yieldUnit?: string; laborCost?: string; packagingCost?: string; indirectCost?: string; items: RecipeItem[]; }
 
 export function ProductModal({ productId, open, onClose }: { productId: string | null; open: boolean; onClose: () => void }) {
@@ -348,54 +349,63 @@ function RecipeEditor({
   const [yieldQuantity, setYieldQuantity] = useState('1');
   const [laborCost, setLaborCost] = useState('0');
   const [packagingCost, setPackagingCost] = useState('0');
+  const [items, setItems] = useState<Array<{ ingredientId: string; quantity: string; unit: string; wasteFactorPercent: string }>>([]);
+  const { data: ingredients = [] } = useQuery({
+    queryKey: ['ingredients'],
+    queryFn: () => api.get<IngredientOption[]>('/ingredients'),
+  });
+
   useEffect(() => {
-    if (recipe) {
-      setYieldQuantity(String(recipe.yieldQuantity ?? '1'));
-      setLaborCost(String(recipe.laborCost ?? '0'));
-      setPackagingCost(String(recipe.packagingCost ?? '0'));
-    }
+    setYieldQuantity(String(recipe?.yieldQuantity ?? '1'));
+    setLaborCost(String(recipe?.laborCost ?? '0'));
+    setPackagingCost(String(recipe?.packagingCost ?? '0'));
+    setItems((recipe?.items ?? []).map((item) => ({
+      ingredientId: item.ingredientId,
+      quantity: String(item.quantity),
+      unit: item.unit,
+      wasteFactorPercent: String(item.wasteFactorPercent ?? '0'),
+    })));
   }, [recipe]);
-  const items = (recipe?.items ?? []).map((i) => ({
-    ingredientId: i.ingredientId,
-    quantity: Number(i.quantity),
-    unit: i.unit,
-    wasteFactorPercent: Number(i.wasteFactorPercent ?? 0),
-  }));
-  const save = () =>
-    onSave({
-      yieldQuantity: Number(yieldQuantity),
-      yieldUnit: recipe?.yieldUnit ?? 'unit',
-      laborCost: Number(laborCost),
-      packagingCost: Number(packagingCost),
-      indirectCost: Number(recipe?.indirectCost ?? 0),
-      items,
-    });
+
+  const save = () => onSave({
+    yieldQuantity: Number(yieldQuantity),
+    yieldUnit: recipe?.yieldUnit ?? 'unit',
+    laborCost: Number(laborCost),
+    packagingCost: Number(packagingCost),
+    indirectCost: Number(recipe?.indirectCost ?? 0),
+    items: items.filter((item) => item.ingredientId && Number(item.quantity) > 0).map((item) => ({
+      ingredientId: item.ingredientId,
+      quantity: Number(item.quantity),
+      unit: item.unit,
+      wasteFactorPercent: Number(item.wasteFactorPercent) || 0,
+    })),
+  });
+
   return (
-    <div className="space-y-2">
-      <ul className="space-y-1 text-xs">
-        {(recipe?.items ?? []).length === 0 ? (
-          <li className="text-ink-subtle">Sem insumos.</li>
-        ) : (
-          (recipe?.items ?? []).map((i) => (
-            <li key={i.id} className="flex justify-between">
-              <span>{i.ingredient?.name ?? i.ingredientId}</span>
-              <span>
-                {i.quantity} {i.unit}
-              </span>
-            </li>
-          ))
-        )}
-      </ul>
-      <Input label="Rendimento" type="number" value={yieldQuantity} onChange={(e) => setYieldQuantity(e.target.value)} />
-      {!hideCosts && (
-        <div className="grid grid-cols-2 gap-2">
-          <Input label="Mão de obra (R$)" type="number" step="0.01" value={laborCost} onChange={(e) => setLaborCost(e.target.value)} />
-          <Input label="Embalagem (R$)" type="number" step="0.01" value={packagingCost} onChange={(e) => setPackagingCost(e.target.value)} />
-        </div>
-      )}
-      <Button size="sm" loading={saving} onClick={save}>
-        Salvar
-      </Button>
+    <div className="space-y-3">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Input label="Rendimento da receita" type="number" min="0.001" step="0.001" value={yieldQuantity} onChange={(e) => setYieldQuantity(e.target.value)} />
+        {!hideCosts && <Input label="Mão de obra (R$)" type="number" min="0" step="0.01" value={laborCost} onChange={(e) => setLaborCost(e.target.value)} />}
+        {!hideCosts && <Input label="Embalagem (R$)" type="number" min="0" step="0.01" value={packagingCost} onChange={(e) => setPackagingCost(e.target.value)} />}
+      </div>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between"><p className="text-sm font-semibold">Insumos da ficha técnica</p><Button size="sm" variant="outline" onClick={() => setItems((current) => [...current, { ingredientId: '', quantity: '1', unit: 'unit', wasteFactorPercent: '0' }])}>+ Adicionar insumo</Button></div>
+        {items.length === 0 && <p className="rounded-md bg-surface-muted p-3 text-xs text-ink-muted">Nenhum insumo adicionado. Inclua os ingredientes e quantidades utilizados na receita.</p>}
+        {items.map((item, index) => {
+          const selectedIngredient = ingredients.find((ingredient) => ingredient.id === item.ingredientId);
+          return <div key={index} className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(90px,1fr)_minmax(90px,1fr)_minmax(90px,1fr)_auto] sm:items-end">
+            <Select label="Insumo" value={item.ingredientId} onChange={(e) => {
+              const ingredient = ingredients.find((entry) => entry.id === e.target.value);
+              setItems((current) => current.map((row, i) => i === index ? { ...row, ingredientId: e.target.value, unit: ingredient?.baseUnit ?? row.unit } : row));
+            }} options={[{ value: '', label: 'Selecione um insumo' }, ...ingredients.map((ingredient) => ({ value: ingredient.id, label: ingredient.name + ' (' + ingredient.baseUnit + ')' }))]} />
+            <Input label="Quantidade" type="number" min="0" step="0.001" value={item.quantity} onChange={(e) => setItems((current) => current.map((row, i) => i === index ? { ...row, quantity: e.target.value } : row))} />
+            <div><label className="mb-1 block text-xs font-medium">Unidade base</label><p className="h-10 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm">{selectedIngredient?.baseUnit ?? item.unit}</p></div>
+            <Input label="Perda (%)" type="number" min="0" step="0.1" value={item.wasteFactorPercent} onChange={(e) => setItems((current) => current.map((row, i) => i === index ? { ...row, wasteFactorPercent: e.target.value } : row))} />
+            <Button size="sm" variant="outline" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remover</Button>
+          </div>;
+        })}
+      </div>
+      <Button size="sm" loading={saving} onClick={save}>Salvar ficha técnica</Button>
     </div>
   );
 }
