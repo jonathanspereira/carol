@@ -12,7 +12,7 @@ export interface KanbanOrder {
   orderType?: string; source?: 'INTERNAL' | 'ONLINE'; amountPaid?: string;
   customer?: { name: string; phone?: string | null } | null;
   payments?: { method: string; amount: string; status?: string; changeFor?: string | null }[];
-  items?: { id: string; name: string; quantity: string; total: string; unitPrice: string }[];
+  items?: { id: string; name: string; quantity: string; total: string; unitPrice: string; customizationJson?: unknown }[];
 }
 
 const PAYMENT_PT: Record<string, string> = { PIX: 'PIX', CASH: 'Dinheiro', DEBIT_CARD: 'Débito', CREDIT_CARD: 'Crédito' };
@@ -45,6 +45,13 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
   const paymentLabel = methods.length ? methods.join(', ') : '—';
   const orderType = ORDER_TYPE_PT[order.orderType ?? 'PICKUP'] ?? order.orderType ?? 'Retirada';
   const items = order.items ?? [];
+  const sachePreferences = items.map((item) => {
+    const customization = item.customizationJson && typeof item.customizationJson === 'object' && !Array.isArray(item.customizationJson)
+      ? item.customizationJson as Record<string, unknown>
+      : null;
+    return typeof customization?.wantsSache === 'boolean' ? customization.wantsSache : undefined;
+  }).filter((value): value is boolean => value !== undefined);
+  const wantsSache = sachePreferences.length ? sachePreferences.some(Boolean) : undefined;
 
   return (
     <div draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', order.id)} className="cursor-grab rounded-md border border-line bg-white p-3 shadow-card transition hover:border-brand-300 active:cursor-grabbing">
@@ -73,7 +80,7 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
       </div>
-      <div className="mt-2"><Badge tone={isPaid ? 'success' : 'warning'}>{isPaid ? 'Pago' : 'A cobrar'}</Badge></div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={isPaid ? 'success' : 'warning'}>{isPaid ? 'Pago' : 'A cobrar'}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}</div>
 
       {/* ver mais: order items */}
       <button type="button" className="mt-2 flex items-center gap-1 text-xs text-brand-600 hover:underline" onClick={() => setShowItems((v) => !v)}>
