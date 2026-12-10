@@ -186,6 +186,12 @@ model Company {
   users    User[]
   roles    Role[]
   settings CompanySettings?
+  loyaltyProgram LoyaltyProgram?
+  customerAccounts CustomerAccount[]
+  loyaltyWallets LoyaltyWallet[]
+  loyaltyRewards LoyaltyReward[]
+  loyaltyTransactions LoyaltyTransaction[]
+  loyaltyRedemptions LoyaltyRedemption[]
   // ... other business relations omitted for brevity; enforced by FKs below
 
   @@index([active])
@@ -383,6 +389,8 @@ model Customer {
 
   addresses CustomerAddress[]
   orders    Order[]
+  account   CustomerAccount?
+  loyaltyWallet LoyaltyWallet?
 
   @@index([companyId])
   @@index([companyId, name])
@@ -753,6 +761,7 @@ model Order {
   items       OrderItem[]
   payments    Payment[]
   refunds     Refund[]
+  loyaltyTransactions LoyaltyTransaction[]
   delivery    Delivery?
   cashSession CashSession? @relation(fields: [cashSessionId], references: [id])
 
@@ -1129,4 +1138,99 @@ model RecurringExpense {
   @@unique([companyId, description])
   @@index([companyId])
   @@index([companyId, active])
+}
+
+
+enum LoyaltyTransactionType { EARN REDEEM REFUND_REVERSAL ADJUSTMENT EXPIRATION }
+model CustomerAccount {
+  id String @id @default(uuid())
+  companyId String
+  customerId String @unique
+  phoneNormalized String
+  passwordHash String
+  active Boolean @default(true)
+  lastLoginAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  @@unique([companyId, phoneNormalized])
+  @@index([companyId])
+}
+model LoyaltyProgram {
+  id String @id @default(uuid())
+  companyId String @unique
+  enabled Boolean @default(true)
+  pointsPerCurrencyUnit Int @default(1)
+  defaultRewardPoints Int @default(100)
+  defaultRewardValue Decimal @default(5) @db.Decimal(14, 2)
+  pointsExpirationDays Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+model LoyaltyWallet {
+  id String @id @default(uuid())
+  companyId String
+  customerId String @unique
+  balance Int @default(0)
+  lifetimeEarned Int @default(0)
+  lifetimeRedeemed Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  transactions LoyaltyTransaction[]
+  redemptions LoyaltyRedemption[]
+  @@unique([companyId, customerId])
+  @@index([companyId, balance])
+}
+model LoyaltyReward {
+  id String @id @default(uuid())
+  companyId String
+  title String
+  description String?
+  pointsCost Int
+  discountValue Decimal @db.Decimal(14, 2)
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  redemptions LoyaltyRedemption[]
+  @@index([companyId, active])
+}
+model LoyaltyRedemption {
+  id String @id @default(uuid())
+  companyId String
+  walletId String
+  rewardId String
+  pointsSpent Int
+  discountValue Decimal @db.Decimal(14, 2)
+  status String @default("ISSUED")
+  createdAt DateTime @default(now())
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  wallet LoyaltyWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  reward LoyaltyReward @relation(fields: [rewardId], references: [id])
+  transactions LoyaltyTransaction[]
+  @@index([companyId, createdAt])
+  @@index([walletId])
+}
+model LoyaltyTransaction {
+  id String @id @default(uuid())
+  companyId String
+  walletId String
+  orderId String?
+  redemptionId String?
+  type LoyaltyTransactionType
+  points Int
+  description String
+  idempotencyKey String
+  createdAt DateTime @default(now())
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  wallet LoyaltyWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  redemption LoyaltyRedemption? @relation(fields: [redemptionId], references: [id], onDelete: SetNull)
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId, walletId, createdAt])
+  @@index([orderId])
 }

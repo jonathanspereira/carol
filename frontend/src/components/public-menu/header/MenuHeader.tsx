@@ -4,14 +4,16 @@ import { useState } from 'react';
 import { Clock, MapPin, Phone, MessageCircle, Store, Truck, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { formatCurrency } from '@/lib/format';
+import { CustomerAccountPanel } from '../CustomerAccountPanel';
 import type { PublicCompanyInfo, StoreOperatingStatus } from '@/types/public-menu';
 
 interface MenuHeaderProps {
   company: PublicCompanyInfo;
   operatingStatus: StoreOperatingStatus;
+  slug: string;
 }
 
-export function MenuHeader({ company, operatingStatus }: MenuHeaderProps) {
+export function MenuHeader({ company, operatingStatus, slug }: MenuHeaderProps) {
   const [showHours, setShowHours] = useState(false);
 
   const minOrder = Number(company.minimumOrderAmount) || 0;
@@ -72,6 +74,7 @@ export function MenuHeader({ company, operatingStatus }: MenuHeaderProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <CustomerAccountPanel slug={slug} />
             {whatsappDigits && (
               <a
                 href={`https://wa.me/${whatsappDigits}`}

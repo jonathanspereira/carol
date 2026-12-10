@@ -157,7 +157,11 @@ export class PublicOrderService {
 
     const created = await this.prisma.$transaction(async (tx) => {
       // Find or create customer scoped strictly to companyId
-      let customer = await tx.customer.findFirst({
+      const registeredAccount = await tx.customerAccount.findFirst({
+        where: { companyId: ctx.companyId, phoneNormalized: phoneDigits, active: true },
+        include: { customer: true },
+      });
+      let customer = registeredAccount?.customer ?? await tx.customer.findFirst({
         where: {
           companyId: ctx.companyId,
           deletedAt: null,
