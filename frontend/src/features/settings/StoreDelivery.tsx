@@ -36,7 +36,7 @@ export function StoreDelivery() {
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault(); setValidationError(null);
     const cleanAreas = areas.map((a) => ({ name: a.name.trim(), fee: Number(a.fee) || 0 })).filter((a) => a.name);
-    const seen = new Set<string>(); for (const a of cleanAreas) { const k = a.name.toLowerCase(); if (seen.has(k)) { setValidationError(`Área duplicada: ${a.name}`); return; } seen.add(k); if (a.fee < 0 || !Number.isFinite(a.fee)) { setValidationError(`Taxa inválida: ${a.name}`); return; } }
+    const seen = new Set<string>(); for (const a of cleanAreas) { const k = a.name.toLowerCase(); if (seen.has(k)) { setValidationError(`Condomínio duplicado: ${a.name}`); return; } seen.add(k); if (a.fee < 0 || !Number.isFinite(a.fee)) { setValidationError(`Taxa inválida para o condomínio: ${a.name}`); return; } }
     if (!deliveryEnabled && !pickupEnabled) { setValidationError('Habilite ao menos entrega ou retirada.'); return; }
     save.mutate({ deliveryEnabled, pickupEnabled, minimumOrderAmount: num(minimumOrderAmount) || 0, defaultDeliveryFee: num(defaultDeliveryFee) || 0, freeDeliveryThreshold: freeDeliveryThreshold.trim() ? num(freeDeliveryThreshold) : null, estimatedPrepMinutes: Math.max(1, Number(estimatedPrepMinutes) || 30), deliveryAreasJson: cleanAreas });
   };
@@ -56,9 +56,9 @@ export function StoreDelivery() {
         </div>
       </div>
     </Card>
-    <Card title="Áreas de entrega">
-      <p className="mb-3 text-xs text-ink-muted">Se houver áreas cadastradas, apenas os bairros listados recebem entrega e a taxa por bairro prevalece. Frete grátis acima do valor configurado continua valendo. Cadastro vazio usa a taxa padrão.</p>
-      <div className="space-y-2">{areas.map((a, i) => <div key={i} className="grid grid-cols-[1fr_120px_auto] items-end gap-2"><Input label="Bairro / área" value={a.name} onChange={(e) => updateArea(i, { name: e.target.value })} disabled={!canManage} /><Input label="Taxa (R$)" type="number" step="0.01" min={0} value={String(a.fee)} onChange={(e) => updateArea(i, { fee: Number(e.target.value) || 0 })} disabled={!canManage} /><Button type="button" variant="ghost" size="sm" onClick={() => removeArea(i)} disabled={!canManage} aria-label="Remover área">Remover</Button></div>)}</div>
+    <Card title="Condomínios atendidos">
+      <p className="mb-3 text-xs text-ink-muted">Cadastre os condomínios onde a loja realiza entregas. O cliente selecionará um deles no cardápio e informará sua unidade. A taxa configurada será aplicada ao condomínio.</p>
+      <div className="space-y-2">{areas.map((a, i) => <div key={i} className="grid grid-cols-[1fr_120px_auto] items-end gap-2"><Input label="Nome do condomínio" value={a.name} onChange={(e) => updateArea(i, { name: e.target.value })} disabled={!canManage} /><Input label="Taxa (R$)" type="number" step="0.01" min={0} value={String(a.fee)} onChange={(e) => updateArea(i, { fee: Number(e.target.value) || 0 })} disabled={!canManage} /><Button type="button" variant="ghost" size="sm" onClick={() => removeArea(i)} disabled={!canManage} aria-label="Remover área">Remover</Button></div>)}</div>
       <div className="mt-2"><Button type="button" variant="outline" size="sm" onClick={addArea} disabled={!canManage}>+ Adicionar área</Button></div>
     </Card>
     {canManage && <div className="flex justify-end"><Button type="submit" loading={save.isPending}>Salvar entrega</Button></div>}

@@ -131,8 +131,8 @@ export function CheckoutDrawer({
       return;
     }
     if (orderType === 'DELIVERY') {
-      if (street.trim().length < 2 || neighborhood.trim().length < 2) {
-        setValidationError('Informe rua e bairro para entrega.');
+      if (neighborhood.trim().length < 2 || number.trim().length < 1) {
+        setValidationError('Selecione o condomínio e informe sua unidade.');
         return;
       }
     }
@@ -155,9 +155,8 @@ export function CheckoutDrawer({
       ...(orderType === 'DELIVERY'
         ? {
             deliveryAddress: {
-              postalCode: postalCode.trim() || undefined,
-              street: street.trim(),
-              number: number.trim() || undefined,
+              street: 'Condomínio',
+              number: number.trim(),
               neighborhood: neighborhood.trim(),
               complement: complement.trim() || undefined,
               reference: reference.trim() || undefined,
@@ -254,39 +253,22 @@ export function CheckoutDrawer({
               Endereço de entrega
             </h4>
             <div className="grid grid-cols-2 gap-2">
-              <Input
-                label="CEP"
-                value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value)}
-                placeholder="00000-000"
-              />
-              <Input
-                label="Número"
-                value={number}
-                onChange={(e) => setNumber(e.target.value)}
-                placeholder="123"
-              />
+              <div className="col-span-2 space-y-1">
+                <label htmlFor="delivery-condominium" className="text-sm font-medium text-ink">Condomínio *</label>
+                <select id="delivery-condominium" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} required className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink">
+                  <option value="">Selecione seu condomínio</option>
+                  {company.deliveryCondominiums.map((condominium) => <option key={condominium} value={condominium}>{condominium}</option>)}
+                </select>
+                {company.deliveryCondominiums.length === 0 && <p className="text-xs text-danger">Nenhum condomínio cadastrado. Entre em contato com a loja.</p>}
+              </div>
+              <Input label="Unidade (apartamento ou casa) *" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="Ex.: Bloco B, apto 204" required />
             </div>
-            <Input
-              label="Rua / Avenida *"
-              value={street}
-              onChange={(e) => setStreet(e.target.value)}
-              placeholder="Nome da rua"
-              required
-            />
-            <Input
-              label="Bairro *"
-              value={neighborhood}
-              onChange={(e) => setNeighborhood(e.target.value)}
-              placeholder="Seu bairro"
-              required
-            />
             <div className="grid grid-cols-2 gap-2">
               <Input
-                label="Complemento"
+                label="Bloco / complemento"
                 value={complement}
                 onChange={(e) => setComplement(e.target.value)}
-                placeholder="Apto, bloco..."
+                placeholder="Torre, bloco..."
               />
               <Input
                 label="Ponto de referência"

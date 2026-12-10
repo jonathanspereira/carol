@@ -17,6 +17,7 @@ export interface PublicCompanyInfo {
   pickupEnabled: boolean;
   minimumOrderAmount: string;
   deliveryFee: string;
+  deliveryCondominiums: string[];
   freeDeliveryThreshold: string | null;
   estimatedPrepMinutes: number;
   acceptedPaymentMethods: PaymentMethod[];

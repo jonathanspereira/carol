@@ -233,6 +233,7 @@ export class PublicCatalogService {
         pickupEnabled: settings.pickupEnabled,
         minimumOrderAmount: settings.minimumOrderAmount.toFixed(2),
         deliveryFee: settings.defaultDeliveryFee.toFixed(2),
+        deliveryCondominiums: parseDeliveryAreas(settings.deliveryAreasJson).map((area) => area.name),
         freeDeliveryThreshold: settings.freeDeliveryThreshold ? settings.freeDeliveryThreshold.toFixed(2) : null,
         estimatedPrepMinutes: settings.estimatedPrepMinutes,
         acceptedPaymentMethods: ctx.acceptedPaymentMethods,
