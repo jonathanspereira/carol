@@ -25,7 +25,7 @@ export const ADMIN_TABS = [
 export function AdminStore() {
   const [tab, setTab] = useState<Tab>('dados');
   return <PageContainer>
-    <PageHeader title="Administrar Loja" description="Dados, horários, entrega, pagamento, custos e usuários da loja" />
+    <PageHeader title="Administrar Loja" description="Configurações administrativas e operacionais da loja" />
     <div className="mb-4"><Tabs value={tab} onChange={(v) => setTab(v as Tab)} tabs={ADMIN_TABS} /></div>
     {tab === 'dados' && <StoreData />}
     {tab === 'horarios' && <StoreHours />}

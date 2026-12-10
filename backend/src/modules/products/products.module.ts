@@ -17,6 +17,7 @@ class ProductDto {
   @IsOptional() @IsString() sku?: string | null;
   @IsOptional() @IsString() barcode?: string | null;
   @IsNumber() @Type(() => Number) salePrice!: number;
+  @IsOptional() channelPrices?: Record<string, unknown>;
   @IsOptional() @IsNumber() @Type(() => Number) costPrice?: number;
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsBoolean() available?: boolean;
@@ -104,7 +105,7 @@ class ProductsController {
       await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
     }
     const product = await this.prisma.product.create({
-      data: { companyId, ...dto, salePrice: dto.salePrice, costPrice: dto.costPrice ?? 0 },
+      data: { companyId, ...dto, channelPrices: dto.channelPrices as never, salePrice: dto.salePrice, costPrice: dto.costPrice ?? 0 },
     });
     await this.products.recomputeCost(companyId, product.id);
     return this.prisma.product.findUniqueOrThrow({ where: { id: product.id } });
@@ -117,7 +118,7 @@ class ProductsController {
     if (dto.categoryId) {
       await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
     }
-    await this.prisma.product.update({ where: { id }, data: { ...dto } });
+    await this.prisma.product.update({ where: { id }, data: { ...dto, ...(dto.channelPrices !== undefined ? { channelPrices: dto.channelPrices as never } : {}) } });
     await this.products.recomputeCost(companyId, id);
     return this.prisma.product.findUniqueOrThrow({
       where: { id },

@@ -14,5 +14,5 @@ describe('Administrar Loja', () => {
 
   it('six required tabs', () => { expect(ADMIN_TABS.map((t) => t.label)).toEqual(['Dados da Loja', 'Horários', 'Entrega', 'Pagamento', 'Custos Fixos', 'Usuários']); });
 
-  it('renders page title + initial tab content', () => { const qc = new QueryClient(); const html = renderToStaticMarkup(<QueryClientProvider client={qc}><AdminStore /></QueryClientProvider>); expect(html).toContain('Administrar Loja'); expect(html).toContain('Dados da Loja'); });
+  it('renders page title + initial tab content', () => { const qc = new QueryClient(); const html = renderToStaticMarkup(<QueryClientProvider client={qc}><AdminStore /></QueryClientProvider>); expect(html).toContain('Administrar Loja'); expect(html).toContain('Dados da Loja'); expect(html).not.toContain('cardápio online'); });
 });

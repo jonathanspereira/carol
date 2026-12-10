@@ -29,6 +29,7 @@ interface Combo {
   imageUrl?: string | null;
   comboPrice?: string | null;
   discountPercent?: string;
+  channelPrices?: Record<string, number | string> | null;
   active: boolean;
   items?: ComboItemRow[];
 }
@@ -48,6 +49,7 @@ export function CombosTab() {
   const [imageUrl, setImageUrl] = useState('');
   const [comboPrice, setComboPrice] = useState('');
   const [discountPercent, setDiscountPercent] = useState('0');
+  const [channelPrices, setChannelPrices] = useState<Record<string, string>>({ DELIVERY: '', PICKUP: '', IFOOD: '', FOOD_99: '', KEETA: '' });
   const [active, setActive] = useState(true);
   const [items, setItems] = useState<ComboItemRow[]>([]);
 
@@ -70,6 +72,7 @@ export function CombosTab() {
         imageUrl: imageUrl.trim() || null,
         comboPrice: comboPrice.trim() ? Number(comboPrice) : null,
         discountPercent: Number(discountPercent) || 0,
+        channelPrices: Object.fromEntries(Object.entries(channelPrices).map(([key, value]) => [key, value.trim() ? Number(value) : null])),
         active,
         items: items.filter((i) => i.productId).map((i) => ({ productId: i.productId, quantity: Number(i.quantity) || 1, optional: !!i.optional })),
       };
@@ -90,6 +93,7 @@ export function CombosTab() {
     setImageUrl('');
     setComboPrice('');
     setDiscountPercent('0');
+    setChannelPrices({ DELIVERY: '', PICKUP: '', IFOOD: '', FOOD_99: '', KEETA: '' });
     setActive(true);
     setItems([{ productId: '', quantity: 1, optional: false }]);
     setOpen(true);
@@ -102,6 +106,7 @@ export function CombosTab() {
     setImageUrl(c.imageUrl ?? '');
     setComboPrice(c.comboPrice ?? '');
     setDiscountPercent(String(c.discountPercent ?? '0'));
+    setChannelPrices(Object.fromEntries(['DELIVERY','PICKUP','IFOOD','FOOD_99','KEETA'].map((key) => [key, c.channelPrices?.[key] == null ? '' : String(c.channelPrices[key])] )));
     setActive(c.active);
     setItems(
       (c.items ?? []).map((i) => ({
@@ -170,6 +175,7 @@ export function CombosTab() {
             </div>
           </div>
           <Switch label="Combo ativo no cardápio" checked={active} onCheckedChange={setActive} />
+          <div className="rounded-md border border-line p-3"><p className="mb-2 text-sm font-semibold">Preços por canal</p><div className="grid gap-2 sm:grid-cols-2">{[{key:"DELIVERY",label:"Entrega"},{key:"PICKUP",label:"Retirada"},{key:"IFOOD",label:"iFood"},{key:"FOOD_99",label:"99Food"},{key:"KEETA",label:"Keeta"}].map((channel) => <Input key={channel.key} label={channel.label + " (R$)"} type="number" min="0" step="0.01" value={channelPrices[channel.key] ?? ""} onChange={(e) => setChannelPrices((p) => ({ ...p, [channel.key]: e.target.value }))} />)}</div><p className="mt-2 text-xs text-ink-muted">Deixe em branco para usar o preço calculado do combo nesse canal.</p></div>
 
           <div className="space-y-2 border-t border-line pt-3">
             <p className="text-xs font-semibold uppercase text-ink-muted">Itens do combo</p>

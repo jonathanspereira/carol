@@ -440,6 +440,7 @@ model Product {
   sku                 String?
   barcode             String?
   salePrice           Decimal   @db.Decimal(14, 2)
+  channelPrices       Json? // DELIVERY, PICKUP, IFOOD, FOOD_99, KEETA
   costPrice           Decimal   @default(0) @db.Decimal(14, 4)
   // computed cost breakdown (cached, refreshed by ProductCostService)
   ingredientCost      Decimal   @default(0) @db.Decimal(14, 4)
@@ -608,6 +609,7 @@ model Combo {
   imageUrl        String?
   // combo price; if null, derived
   comboPrice      Decimal?  @db.Decimal(14, 2)
+  channelPrices   Json? // DELIVERY, PICKUP, IFOOD, FOOD_99, KEETA
   discountPercent Decimal   @default(0) @db.Decimal(7, 4) // applied to individual total
   active          Boolean   @default(true)
   createdAt       DateTime  @default(now())

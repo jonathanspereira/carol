@@ -21,6 +21,7 @@ class ComboDto {
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) comboPrice?: number | null;
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) discountPercent?: number;
   @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() channelPrices?: Record<string, unknown>;
   @IsArray() @ValidateNested({ each: true }) @Type(() => ComboItemDto) items!: ComboItemDto[];
 }
 
@@ -98,6 +99,7 @@ class CombosController {
         comboPrice: dto.comboPrice ?? null,
         discountPercent: dto.discountPercent ?? 0,
         active: dto.active ?? true,
+        ...(dto.channelPrices !== undefined ? { channelPrices: dto.channelPrices as never } : {}),
       };
       let c;
       if (existing && id) {

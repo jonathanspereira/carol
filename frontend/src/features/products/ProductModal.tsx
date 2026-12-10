@@ -14,6 +14,7 @@ import { LoadingState } from '@/components/ui/States';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { formatCurrency } from '@/lib/format';
+import { ChannelPricingEditor } from './ChannelPricingEditor';
 
 interface Category { id: string; name: string; }
 interface Variation { id: string; name: string; value: string; priceDelta: string; active: boolean; }
@@ -35,6 +36,7 @@ interface Product {
   imageUrl?: string | null;
   categoryId?: string | null;
   salePrice: string;
+  channelPrices?: Record<string, number | string> | null;
   totalCost?: string;
   ingredientCost?: string;
   packagingCost?: string;
@@ -159,6 +161,7 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                 { value: 'adicionais', label: 'Variações e Adicionais' },
                 { value: 'receita', label: 'Receita' },
                 { value: 'precificacao', label: 'Precificação' },
+                { value: 'canais', label: 'Preços por canal' },
               ]}
             />
           </div>
@@ -237,6 +240,8 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
               </div>
             </Card>
           )}
+
+          {tab === 'canais' && <ChannelPricingEditor productId={product.id} initialPrices={product.channelPrices ?? {}} basePrice={Number(product.salePrice)} />}
 
           {tab === 'adicionais' && (
             <div className="space-y-4">
