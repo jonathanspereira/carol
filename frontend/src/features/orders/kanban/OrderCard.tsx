@@ -8,7 +8,7 @@ import { formatCurrency, formatDateTime } from '@/lib/format';
 import { stageForStatus, nextStage, type OrderStatus, type KanbanStage } from './stages';
 
 export interface KanbanOrder {
-  id: string; orderNumber: string; total: string; status: string; paymentStatus: string; createdAt: string;
+  id: string; orderNumber: string; total: string; status: string; paymentStatus: string; createdAt: string; cancellationReason?: string | null;
   orderType?: string; source?: 'INTERNAL' | 'ONLINE'; amountPaid?: string;
   customer?: { name: string; phone?: string | null } | null;
   payments?: { method: string; amount: string; status?: string; changeFor?: string | null }[];
@@ -39,7 +39,7 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
   const paid = Number(order.amountPaid ?? 0) || 0;
   const changeForValues = (order.payments ?? []).map((p) => Number(p.changeFor ?? 0) || 0);
   const maxChangeFor = changeForValues.length ? Math.max(...changeForValues) : 0;
-  const troco = Math.max(0, paid - total, maxChangeFor - total); // change given back (cash); display only
+  const troco = Math.max(0, paid - total, maxChangeFor - total);
   const isPaid = order.paymentStatus === 'PAID';
   const methods = [...new Set((order.payments ?? []).map((p) => PAYMENT_PT[p.method] ?? p.method))];
   const paymentLabel = methods.length ? methods.join(', ') : '—';
@@ -55,7 +55,6 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
 
   return (
     <div draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', order.id)} className="cursor-grab rounded-md border border-line bg-white p-3 shadow-card transition hover:border-brand-300 active:cursor-grabbing">
-      {/* header: order number + source + delivery type + value */}
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm font-semibold">{order.orderNumber}</span>
@@ -69,20 +68,15 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
         <span className="shrink-0 text-sm font-medium">{formatCurrency(order.total)}</span>
       </div>
       <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-subtle"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)} · {formatDateTime(order.createdAt)}</div>
-
-      {/* customer name + phone */}
       <p className="mt-2 truncate text-xs font-medium text-ink">{order.customer?.name ?? 'Balcão'}</p>
       <p className="flex items-center gap-1 text-[11px] text-ink-muted"><Phone className="h-3 w-3" />{order.customer?.phone ?? '—'}</p>
-
-      {/* order type + payment method + troco + payment status */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Badge tone="neutral">{orderType}</Badge>
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={isPaid ? 'success' : 'warning'}>{isPaid ? 'Pago' : 'A cobrar'}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}</div>
-
-      {/* ver mais: order items */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={isPaid ? 'success' : 'warning'}>{isPaid ? 'Pago' : 'A cobrar'}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}{order.status === 'CANCELLED' && <Badge tone="danger">Cancelado</Badge>}</div>
+      {order.status === 'CANCELLED' && order.cancellationReason && <p className="mt-2 text-xs text-danger">Motivo: {order.cancellationReason}</p>}
       <button type="button" className="mt-2 flex items-center gap-1 text-xs text-brand-600 hover:underline" onClick={() => setShowItems((v) => !v)}>
         {showItems ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}{showItems ? 'Ver menos' : 'Ver mais'}
       </button>
@@ -91,8 +85,6 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
           {items.length === 0 ? <li className="text-ink-subtle">Sem itens.</li> : items.map((i) => <li key={i.id} className="flex justify-between gap-2"><span>{i.quantity}× {i.name}</span><span className="text-ink-muted">{formatCurrency(i.total)}</span></li>)}
         </ul>
       )}
-
-      {/* actions */}
       <div className="mt-3 flex items-center gap-2">
         {isAnalise ? (
           <Button size="sm" variant="outline" icon={<Search className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Revisar" title="Revisar" />
@@ -101,8 +93,7 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
         ) : null}
         {!isAnalise && <Button size="sm" variant="outline" icon={<Eye className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Ver mais" title="Ver mais" />}
         {!isAnalise && <Button size="sm" variant="outline" icon={<Wallet className="h-3 w-3" />} onClick={() => onPayment?.(order.id)} aria-label="Pagamento" title="Pagamento" />}
-        {/* Cancelar por último */}
-        {stage !== 'FINALIZADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)} aria-label="Cancelar" title="Cancelar" />}
+        {stage !== 'FINALIZADOS' && stage !== 'CANCELADOS' && <Button size="sm" variant="danger" icon={<XCircle className="h-3 w-3" />} onClick={() => onReject(order.id)} aria-label="Cancelar" title="Cancelar" />}
       </div>
     </div>
   );
