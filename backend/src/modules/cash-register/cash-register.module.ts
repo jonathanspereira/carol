@@ -68,4 +68,5 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
     return { session: closed, reconciliation: result, receipts, pendingOrdersConfirmed: pendingOrders.length > 0, pendingOrdersCount: pendingOrders.length };
   }
 
+}
 @Module({ controllers: [CashRegisterController], providers: [CashReconciliationService], exports: [CashReconciliationService] }) export class CashRegisterModule {}
