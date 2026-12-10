@@ -13,7 +13,7 @@ import { formatCurrency } from '@/lib/format';
 
 const METHODS = [{ value: 'PIX', label: 'PIX' }, { value: 'CASH', label: 'Dinheiro' }, { value: 'DEBIT_CARD', label: 'Débito' }, { value: 'CREDIT_CARD', label: 'Crédito' }];
 interface OrderItem { id: string; name: string; quantity: string; total: string; }
-interface Order { id: string; orderNumber: string; total: string; amountPaid: string; paymentStatus: string; items: OrderItem[]; }
+interface Order { id: string; orderNumber: string; total: string; subtotal?: string; discountTotal?: string; couponCode?: string | null; couponDiscountAmount?: string; amountPaid: string; paymentStatus: string; items: OrderItem[]; }
 interface Split { method: string; amount: number; installments: number; }
 
 export function PaymentModal({ orderId, open, onClose }: { orderId: string | null; open: boolean; onClose: () => void }) {
@@ -44,7 +44,7 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
   const register = useMutation({
     mutationFn: async () => {
       // apply coupon/discount first (adjust order total), then register split payments
-      if (coupon.trim() || discount > 0) { const hasCoupon = !!coupon.trim(); const payload: Record<string, unknown> = { orderDiscountType: discountType, couponCode: hasCoupon ? coupon.trim() : '' }; if (discount > 0 || !hasCoupon) payload.orderDiscount = discount; await api.patch(`/orders/${orderId}`, payload); }
+      let currentOrder = order!;\n      if (coupon.trim() || discount > 0 || order?.couponCode) { const hasCoupon = !!coupon.trim(); const payload: Record<string, unknown> = hasCoupon ? { couponCode: coupon.trim() } : { couponCode: '', orderDiscountType: discountType, orderDiscount: discount }; currentOrder = await api.patch<Order>(`/orders/${orderId}`, payload); qc.setQueryData(['order', orderId], currentOrder); }
       const attemptId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pay-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       for (const [index, s] of splits.filter((x) => x.amount > 0).entries()) {
         await api.post('/payments', { orderId, method: s.method, amount: s.amount, installments: s.method === 'CREDIT_CARD' ? s.installments : 1, cardType: s.method === 'CREDIT_CARD' ? 'CREDIT' : s.method === 'DEBIT_CARD' ? 'DEBIT' : 'NOT_APPLICABLE', confirmed: s.method !== 'PIX', idempotencyKey: `${attemptId}-${index}`, ...(s.method === 'CASH' && changeFor.trim() ? { changeFor: Number(changeFor.replace(',', '.')) || 0 } : {}) });
@@ -63,12 +63,12 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
     </> : undefined}>
     {isLoading || !order ? <LoadingState /> : <div className="space-y-4 text-sm">
       {/* valor em aberto */}
-      <div className="rounded-md border border-line bg-surface-muted p-3"><Row label="Total do pedido" value={formatCurrency(baseTotal)} /><Row label="Desconto" value={`- ${formatCurrency(discountAmount)}`} /><Row label="Pago" value={formatCurrency(paid)} /><div className="border-t border-line pt-1"><Row label="Valor em aberto" value={formatCurrency(open_)} bold /></div></div>
+      <div className="rounded-md border border-line bg-surface-muted p-3"><Row label="Total do pedido" value={formatCurrency(baseTotal)} /><Row label="Desconto do cupom" value={`- ${formatCurrency(order.couponDiscountAmount ?? 0)}`} />{order.couponCode && <Row label="Cupom aplicado" value={order.couponCode} />}<Row label="Pago" value={formatCurrency(paid)} /><div className="border-t border-line pt-1"><Row label="Valor em aberto" value={formatCurrency(open_)} bold /></div></div>
 
       {/* produtos do pedido */}
       <div><p className="mb-1 text-xs font-semibold uppercase text-ink-muted">Produtos do pedido</p><ul className="space-y-1 rounded-md border border-line p-2">{order.items.map((i) => <li key={i.id} className="flex justify-between gap-2"><span>{i.quantity}× {i.name}</span><span>{formatCurrency(i.total)}</span></li>)}</ul></div>
 
-      {/* cupom de desconto OU desconto % */}
+      {/* Cupom ou desconto manual: não são acumulados. */}
       <div className="grid gap-2 sm:grid-cols-3">
         <Input label="Cupom de desconto" value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Código" />
         <Select label="Desconto em" value={discountType} onChange={(e) => setDiscountType(e.target.value as 'VALUE' | 'PERCENT')} options={[{ value: 'PERCENT', label: 'Porcentagem (%)' }, { value: 'VALUE', label: 'Valor (R$)' }]} />
