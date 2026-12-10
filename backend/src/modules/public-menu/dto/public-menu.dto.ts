@@ -14,7 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PaymentMethod } from '@prisma/client';
-import { ComboItemCustomizationDto, SelectedProductOptionDto } from '../../orders/dto/order.dto';
+import { ComboGroupSelectionDto, ComboItemCustomizationDto, SelectedProductOptionDto } from '../../orders/dto/order.dto';
 
 export class PublicOrderItemDto {
   @IsOptional() @IsString() productId?: string;
@@ -29,6 +29,8 @@ export class PublicOrderItemDto {
   @Type(() => SelectedProductOptionDto)
   selectedOptions?: SelectedProductOptionDto[];
   @IsOptional() @IsArray() @IsString({ each: true }) comboSelectedProductIds?: string[];
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => ComboGroupSelectionDto) comboGroupSelections?: ComboGroupSelectionDto[];
+  @IsOptional() @IsBoolean() wantsSache?: boolean;
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

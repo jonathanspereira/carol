@@ -113,7 +113,11 @@ export interface PublicComboItem {
   };
 }
 
+export interface PublicComboChoiceGroup { id: string; name: string; required: boolean; minSelect: number; maxSelect: number; productIds: string[]; }
+
 export interface PublicCombo {
+  anchorProductId?: string | null;
+  choiceGroups?: PublicComboChoiceGroup[];
   id: string;
   name: string;
   description: string | null;
@@ -159,6 +163,8 @@ export interface PublicCartItem {
   secondFlavorName?: string;
   selectedOptions?: SelectedOptionInput[];
   comboSelectedProductIds?: string[];
+  comboGroupSelections?: Array<{ groupId: string; productIds: string[] }>;
+  wantsSache?: boolean;
   comboItemCustomizations?: ComboItemCustomizationInput[];
   customizationSummary: string[];
   notes?: string;

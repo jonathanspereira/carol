@@ -39,6 +39,8 @@ export function toOrderPayloadItems(items: PublicCartItem[]): PublicOrderItemPay
     ...(item.halfAndHalf ? { halfAndHalf: true, secondFlavorProductId: item.secondFlavorProductId } : {}),
     ...(item.selectedOptions?.length ? { selectedOptions: item.selectedOptions } : {}),
     ...(item.comboSelectedProductIds?.length ? { comboSelectedProductIds: item.comboSelectedProductIds } : {}),
+    ...(item.comboGroupSelections?.length ? { comboGroupSelections: item.comboGroupSelections } : {}),
+    ...(item.wantsSache !== undefined ? { wantsSache: item.wantsSache } : {}),
     ...(item.comboItemCustomizations?.length ? { comboItemCustomizations: item.comboItemCustomizations } : {}),
     ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
   }));

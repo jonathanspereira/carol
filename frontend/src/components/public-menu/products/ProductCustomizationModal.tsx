@@ -566,7 +566,7 @@ export function ProductCustomizationModal({
               Itens incluídos no combo
             </h4>
             <ul className="space-y-2">
-              {combo.items.map((ci) => {
+              {combo.items.filter((ci) => !ci.optional || !(combo.choiceGroups ?? []).some((g) => g.productIds.includes(ci.productId))).map((ci) => {
                 const isSelectedOptional = comboOptionalIds.includes(ci.productId);
                 return (
                   <li

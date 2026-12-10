@@ -22,6 +22,8 @@ class ComboDto {
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) discountPercent?: number;
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() channelPrices?: Record<string, unknown>;
+  @IsOptional() @IsString() anchorProductId?: string | null;
+  @IsOptional() choiceGroups?: Array<{ id: string; name: string; required?: boolean; minSelect?: number; maxSelect?: number; productIds: string[] }>;
   @IsArray() @ValidateNested({ each: true }) @Type(() => ComboItemDto) items!: ComboItemDto[];
 }
 
@@ -87,6 +89,15 @@ class CombosController {
   private async saveCombo(companyId: string, id: string | null, dto: ComboDto) {
     if (!dto.items?.length) throw new BadRequestException('Combo deve conter ao menos um item');
     const uniqueProductIds = [...new Set(dto.items.map((i) => i.productId))];
+    if (dto.anchorProductId && !dto.items.some((i) => i.productId === dto.anchorProductId && !i.optional)) throw new BadRequestException('O item âncora deve ser um item fixo do combo.');
+    const optionalIds = new Set(dto.items.filter((i) => i.optional).map((i) => i.productId));
+    for (const group of dto.choiceGroups ?? []) {
+      if (!group.id || !group.name?.trim() || !Array.isArray(group.productIds) || !group.productIds.length) throw new BadRequestException('Cada grupo precisa de nome e ao menos uma opção.');
+      const min = Math.max(0, Number(group.minSelect ?? (group.required ? 1 : 0)));
+      const max = Math.max(min, Number(group.maxSelect ?? 1));
+      if (group.productIds.some((pid) => !optionalIds.has(pid))) throw new BadRequestException(`As opções do grupo "${group.name}" devem ser itens opcionais cadastrados no combo.`);
+      if (min > max || max > group.productIds.length) throw new BadRequestException(`Limites inválidos no grupo "${group.name}".`);
+    }
     const count = await this.prisma.product.count({ where: { id: { in: uniqueProductIds }, companyId, deletedAt: null } });
     if (count !== uniqueProductIds.length) throw new BadRequestException('Produto inválido no combo');
 
@@ -100,6 +111,8 @@ class CombosController {
         discountPercent: dto.discountPercent ?? 0,
         active: dto.active ?? true,
         ...(dto.channelPrices !== undefined ? { channelPrices: dto.channelPrices as never } : {}),
+        anchorProductId: dto.anchorProductId ?? null,
+        choiceGroupsJson: (dto.choiceGroups ?? []) as never,
       };
       let c;
       if (existing && id) {

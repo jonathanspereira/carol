@@ -30,6 +30,8 @@ interface Combo {
   comboPrice?: string | null;
   discountPercent?: string;
   channelPrices?: Record<string, number | string> | null;
+  anchorProductId?: string | null;
+  choiceGroups?: Array<{ id: string; name: string; required: boolean; minSelect: number; maxSelect: number; productIds: string[] }>;
   active: boolean;
   items?: ComboItemRow[];
 }
@@ -52,6 +54,8 @@ export function CombosTab() {
   const [channelPrices, setChannelPrices] = useState<Record<string, string>>({ DELIVERY: '', PICKUP: '', IFOOD: '', FOOD_99: '', KEETA: '' });
   const [active, setActive] = useState(true);
   const [items, setItems] = useState<ComboItemRow[]>([]);
+  const [anchorProductId, setAnchorProductId] = useState('');
+  const [choiceGroups, setChoiceGroups] = useState<Array<{ id: string; name: string; required: boolean; minSelect: number; maxSelect: number; productIds: string[] }>>([]);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['combos'],
@@ -73,6 +77,8 @@ export function CombosTab() {
         comboPrice: comboPrice.trim() ? Number(comboPrice) : null,
         discountPercent: Number(discountPercent) || 0,
         channelPrices: Object.fromEntries(Object.entries(channelPrices).map(([key, value]) => [key, value.trim() ? Number(value) : null])),
+        anchorProductId: anchorProductId || null,
+        choiceGroups,
         active,
         items: items.filter((i) => i.productId).map((i) => ({ productId: i.productId, quantity: Number(i.quantity) || 1, optional: !!i.optional })),
       };
@@ -95,6 +101,8 @@ export function CombosTab() {
     setDiscountPercent('0');
     setChannelPrices({ DELIVERY: '', PICKUP: '', IFOOD: '', FOOD_99: '', KEETA: '' });
     setActive(true);
+    setAnchorProductId('');
+    setChoiceGroups([]);
     setItems([{ productId: '', quantity: 1, optional: false }]);
     setOpen(true);
   };
@@ -108,6 +116,8 @@ export function CombosTab() {
     setDiscountPercent(String(c.discountPercent ?? '0'));
     setChannelPrices(Object.fromEntries(['DELIVERY','PICKUP','IFOOD','FOOD_99','KEETA'].map((key) => [key, c.channelPrices?.[key] == null ? '' : String(c.channelPrices[key])] )));
     setActive(c.active);
+    setAnchorProductId(c.anchorProductId ?? '');
+    setChoiceGroups(c.choiceGroups ?? []);
     setItems(
       (c.items ?? []).map((i) => ({
         productId: i.productId,
@@ -177,6 +187,17 @@ export function CombosTab() {
           <Switch label="Combo ativo no cardápio" checked={active} onCheckedChange={setActive} />
           <div className="rounded-md border border-line p-3"><p className="mb-2 text-sm font-semibold">Preços por canal</p><div className="grid gap-2 sm:grid-cols-2">{[{key:"DELIVERY",label:"Entrega"},{key:"PICKUP",label:"Retirada"},{key:"IFOOD",label:"iFood"},{key:"FOOD_99",label:"99Food"},{key:"KEETA",label:"Keeta"}].map((channel) => <Input key={channel.key} label={channel.label + " (R$)"} type="number" min="0" step="0.01" value={channelPrices[channel.key] ?? ""} onChange={(e) => setChannelPrices((p) => ({ ...p, [channel.key]: e.target.value }))} />)}</div><p className="mt-2 text-xs text-ink-muted">Deixe em branco para usar o preço calculado do combo nesse canal.</p></div>
 
+          <div className="space-y-3 rounded-lg border border-line p-3">
+            <div><p className="text-sm font-semibold">Estrutura do combo</p><p className="text-xs text-ink-muted">Defina o item âncora e os grupos de escolhas. Cadastre as opções como itens opcionais logo abaixo.</p></div>
+            <Select label="Item âncora (principal)" value={anchorProductId} onChange={(e) => setAnchorProductId(e.target.value)} options={[{ value: '', label: 'Selecione o item principal...' }, ...items.filter((i) => !i.optional && i.productId).map((i) => ({ value: i.productId, label: products.find((p) => p.id === i.productId)?.name ?? i.productId }))]} />
+            {choiceGroups.map((group, idx) => <div key={group.id} className="space-y-2 rounded-md border border-line bg-surface-subtle p-3">
+              <div className="flex items-end gap-2"><div className="flex-1"><Input label={`Grupo ${idx + 1}`} value={group.name} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, name: e.target.value } : g))} placeholder="Ex.: Escolha a bebida" /></div><Button size="sm" variant="outline" onClick={() => setChoiceGroups((prev) => prev.filter((g) => g.id !== group.id))}><Trash2 className="h-4 w-4" /></Button></div>
+              <div className="grid grid-cols-3 gap-2"><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={group.required} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, required: e.target.checked, minSelect: e.target.checked ? Math.max(1, g.minSelect) : 0 } : g))} />Obrigatório</label><Input label="Mínimo" type="number" min="0" value={group.minSelect} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, minSelect: Number(e.target.value) } : g))} /><Input label="Máximo" type="number" min="1" value={group.maxSelect} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, maxSelect: Number(e.target.value) } : g))} /></div>
+              <p className="text-xs font-medium text-ink-muted">Opções disponíveis</p>
+              {items.filter((i) => i.optional && i.productId).map((it) => <label key={it.productId} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={group.productIds.includes(it.productId)} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id !== group.id ? g : { ...g, productIds: e.target.checked ? [...g.productIds, it.productId] : g.productIds.filter((id) => id !== it.productId) }))} />{products.find((p) => p.id === it.productId)?.name ?? it.productId}</label>)}
+            </div>)}
+            <Button size="sm" variant="outline" onClick={() => setChoiceGroups((prev) => [...prev, { id: `group-${Date.now()}`, name: '', required: true, minSelect: 1, maxSelect: 1, productIds: [] }])}>+ Adicionar grupo de escolha</Button>
+          </div>
           <div className="space-y-2 border-t border-line pt-3">
             <p className="text-xs font-semibold uppercase text-ink-muted">Itens do combo</p>
             {items.map((it, idx) => (

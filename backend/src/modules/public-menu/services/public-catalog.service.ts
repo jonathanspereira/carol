@@ -176,6 +176,8 @@ export class PublicCatalogService {
       return {
         id: c.id,
         name: c.name,
+        anchorProductId: c.anchorProductId,
+        choiceGroups: Array.isArray(c.choiceGroupsJson) ? c.choiceGroupsJson : [],
         description: c.description,
         imageUrl: c.imageUrl,
         comboPrice: calc.comboPrice.toFixed(2),
@@ -371,6 +373,8 @@ export class PublicCatalogService {
       secondFlavorProductId: it.secondFlavorProductId,
       selectedOptions: it.selectedOptions,
       comboSelectedProductIds: it.comboSelectedProductIds,
+      comboGroupSelections: it.comboGroupSelections,
+      wantsSache: it.wantsSache,
       comboItemCustomizations: it.comboItemCustomizations,
       notes: it.notes,
     }));

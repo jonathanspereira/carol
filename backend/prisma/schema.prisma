@@ -610,6 +610,8 @@ model Combo {
   // combo price; if null, derived
   comboPrice      Decimal?  @db.Decimal(14, 2)
   channelPrices   Json? // DELIVERY, PICKUP, IFOOD, FOOD_99, KEETA
+  anchorProductId String?
+  choiceGroupsJson Json?
   discountPercent Decimal   @default(0) @db.Decimal(7, 4) // applied to individual total
   active          Boolean   @default(true)
   createdAt       DateTime  @default(now())

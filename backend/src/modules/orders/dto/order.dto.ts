@@ -14,6 +14,11 @@ export class ComboItemCustomizationDto {
   selectedOptions?: SelectedProductOptionDto[];
 }
 
+export class ComboGroupSelectionDto {
+  @IsString() groupId!: string;
+  @IsArray() @IsString({ each: true }) productIds!: string[];
+}
+
 export class OrderItemDto {
   @IsOptional() @IsString() productId?: string;
   @IsOptional() @IsString() comboId?: string;
@@ -28,6 +33,8 @@ export class OrderItemDto {
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => SelectedProductOptionDto)
   selectedOptions?: SelectedProductOptionDto[];
   @IsOptional() @IsArray() @IsString({ each: true }) comboSelectedProductIds?: string[];
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => ComboGroupSelectionDto) comboGroupSelections?: ComboGroupSelectionDto[];
+  @IsOptional() @IsBoolean() wantsSache?: boolean;
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => ComboItemCustomizationDto)
   comboItemCustomizations?: ComboItemCustomizationDto[];
   @IsOptional() customization?: unknown;

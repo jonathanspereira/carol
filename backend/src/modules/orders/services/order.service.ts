@@ -574,6 +574,7 @@ export class OrderService {
 
       const customizationJson: Record<string, unknown> = {
         ...(typeof item.customization === 'object' && item.customization ? (item.customization as Record<string, unknown>) : {}),
+        ...(item.wantsSache !== undefined ? { wantsSache: item.wantsSache } : {}),
         halfAndHalf: true,
         flavorA: { id: product.id, name: product.name },
         flavorB: { id: second.id, name: second.name },
@@ -601,11 +602,12 @@ export class OrderService {
     }
 
     const customizationJson =
-      variation || optionEval.selectedSummary.length || item.customization
+      variation || optionEval.selectedSummary.length || item.customization || item.wantsSache !== undefined
         ? {
             ...(typeof item.customization === 'object' && item.customization
               ? (item.customization as Record<string, unknown>)
               : {}),
+            ...(item.wantsSache !== undefined ? { wantsSache: item.wantsSache } : {}),
             ...(variation ? { variation: { id: variation.id, name: variation.name, value: variation.value } } : {}),
             ...(optionEval.selectedSummary.length ? { selectedOptions: optionEval.selectedSummary } : {}),
           }
@@ -651,7 +653,21 @@ export class OrderService {
     if (!combo) throw new BadRequestException(`Combo não encontrado: ${item.comboId}`);
     if (!combo.items.length) throw new BadRequestException(`Combo sem itens configurados: ${combo.name}`);
 
-    const selectedOptionalSet = new Set(item.comboSelectedProductIds ?? []);
+    const configuredGroups = Array.isArray(combo.choiceGroupsJson) ? combo.choiceGroupsJson as Array<{ id: string; name: string; required?: boolean; minSelect?: number; maxSelect?: number; productIds?: string[] }> : [];
+    const groupSelections = item.comboGroupSelections ?? [];
+    const selectedByGroup = new Map(groupSelections.map((g) => [g.groupId, g.productIds ?? []]));
+    const validGroupIds = new Set(configuredGroups.map((g) => g.id));
+    for (const selection of groupSelections) if (!validGroupIds.has(selection.groupId)) throw new BadRequestException('Grupo de escolha inválido para este combo.');
+    for (const group of configuredGroups) {
+      const selected = selectedByGroup.get(group.id) ?? [];
+      const min = Math.max(0, Number(group.minSelect ?? (group.required ? 1 : 0)));
+      const max = Math.max(min, Number(group.maxSelect ?? 1));
+      if (opts.enforceAvailability && selected.length < min) throw new BadRequestException(`Selecione ao menos ${min} opção(ões) em "${group.name}".`);
+      if (selected.length > max) throw new BadRequestException(`Selecione no máximo ${max} opção(ões) em "${group.name}".`);
+      if (selected.some((id) => !(group.productIds ?? []).includes(id))) throw new BadRequestException(`Opção inválida no grupo "${group.name}".`);
+    }
+    const groupedIds = groupSelections.flatMap((g) => g.productIds ?? []);
+    const selectedOptionalSet = new Set([...(item.comboSelectedProductIds ?? []), ...groupedIds]);
     // Reject unknown optional selections
     const validOptionalIds = new Set(combo.items.filter((ci) => ci.optional).map((ci) => ci.productId));
     for (const pid of selectedOptionalSet) {
@@ -738,8 +754,11 @@ export class OrderService {
       laborCost: new Decimal(0),
       indirectCost: new Decimal(0),
       customizationJson: {
+        ...(typeof item.customization === 'object' && item.customization ? item.customization as Record<string, unknown> : {}),
         isCombo: true,
         comboId: combo.id,
+        ...(combo.anchorProductId ? { anchorProductId: combo.anchorProductId } : {}),
+        ...(groupSelections.length ? { comboGroupSelections: groupSelections } : {}),
         comboComponents,
       },
       comboId: combo.id,
