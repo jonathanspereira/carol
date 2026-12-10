@@ -15,7 +15,7 @@ export function CashClosingForm({ sessionId }: { sessionId: string }) {
   const qc = useQueryClient(); const { success, error } = useToast();
   const { data: receipts } = useQuery({ queryKey: ['cash-summary', sessionId], enabled: !!sessionId, queryFn: () => api.get<Receipts>(`/cash-register/${sessionId}/summary`) });
 
-  const submit = async () => { setBusy(true); try { const r = await api.post<{ reconciliation: { difference: string }; receipts?: Receipts }>(`/cash-register/${sessionId}/close`, { actualClosingBalance: Number(actual.replace(',', '.')) }); if (r.receipts) setClosed(r.receipts); if (r.reconciliation) setReconciliation(r.reconciliation); success(`Caixa fechado. Diferença: ${r.reconciliation?.difference ?? '0.00'}`); qc.invalidateQueries({ queryKey: ['cash-current'] }); } catch (e) { error(e instanceof Error ? e.message : 'Erro'); } finally { setBusy(false); } };
+  const submit = async () => { setBusy(true); try { const r = await api.post<{ reconciliation: { expectedClosingBalance: string; actualClosingBalance: string; difference: string }; receipts?: Receipts }>(`/cash-register/${sessionId}/close`, { actualClosingBalance: Number(actual.replace(',', '.')) }); if (r.receipts) setClosed(r.receipts); if (r.reconciliation) setReconciliation(r.reconciliation); success(`Caixa fechado. Diferença: ${r.reconciliation?.difference ?? '0.00'}`); qc.invalidateQueries({ queryKey: ['cash-current'] }); } catch (e) { error(e instanceof Error ? e.message : 'Erro'); } finally { setBusy(false); } };
 
   return <div className="space-y-3">
     <ReceiptsSummary data={closed ?? receipts} />

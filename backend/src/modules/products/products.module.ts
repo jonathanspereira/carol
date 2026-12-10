@@ -122,7 +122,7 @@ class ProductsController {
     const { channelPrices, ...productFields } = dto;
     const updateData: Prisma.ProductUncheckedUpdateInput = {
       ...productFields,
-      ...(channelPrices !== undefined ? { channelPrices } : {}),
+      ...(channelPrices !== undefined ? { channelPrices: channelPrices as Prisma.InputJsonValue } : {}),
     };
     await this.prisma.product.update({ where: { id }, data: updateData });
     await this.products.recomputeCost(companyId, id);
