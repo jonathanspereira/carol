@@ -20,5 +20,14 @@ describe('OrderCard header indicators', () => {
     expect(yes).toContain('Sachê: Sim');
     expect(no).toContain('Sachê: Não');
   });
-  it('status preserved + no rebuild', () => { const html = render(order({ status: 'IN_PREPARATION' })); expect(html).toContain('A cobrar'); expect(html.length).toBeGreaterThan(100); expect(html).not.toContain('isPaid'); });
+  it('shows order and payment status names in Portuguese', () => {
+    const preparing = render(order({ status: 'IN_PREPARATION', paymentStatus: 'PENDING' }));
+    expect(preparing).toContain('Em preparo');
+    expect(preparing).toContain('A cobrar');
+    expect(preparing).not.toContain('IN_PREPARATION');
+    expect(preparing).not.toContain('PENDING');
+    const refunded = render(order({ status: 'CANCELLED', paymentStatus: 'PARTIALLY_REFUNDED' }));
+    expect(refunded).toContain('Cancelado');
+    expect(refunded).toContain('Parcialmente estornado');
+  });
 });

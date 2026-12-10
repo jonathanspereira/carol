@@ -17,6 +17,8 @@ export interface KanbanOrder {
 
 const PAYMENT_PT: Record<string, string> = { PIX: 'PIX', CASH: 'Dinheiro', DEBIT_CARD: 'Débito', CREDIT_CARD: 'Crédito' };
 const ORDER_TYPE_PT: Record<string, string> = { PICKUP: 'Retirada', DELIVERY: 'Entrega' };
+const ORDER_STATUS_PT: Record<string, string> = { DRAFT: 'Rascunho', PENDING: 'Pendente', CONFIRMED: 'Confirmado', IN_PREPARATION: 'Em preparo', READY: 'Pronto', OUT_FOR_DELIVERY: 'Saiu para entrega', DELIVERED: 'Entregue', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' };
+const PAYMENT_STATUS_PT: Record<string, string> = { PENDING: 'A cobrar', PAID: 'Pago', PARTIALLY_PAID: 'Parcialmente pago', PARTIALLY_REFUNDED: 'Parcialmente estornado', REFUNDED: 'Estornado', FAILED: 'Falhou', CANCELLED: 'Cancelado' };
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -41,6 +43,8 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
   const maxChangeFor = changeForValues.length ? Math.max(...changeForValues) : 0;
   const troco = Math.max(0, paid - total, maxChangeFor - total);
   const isPaid = order.paymentStatus === 'PAID';
+  const paymentStatusLabel = PAYMENT_STATUS_PT[order.paymentStatus] ?? 'A cobrar';
+  const orderStatusLabel = ORDER_STATUS_PT[order.status] ?? 'Status não identificado';
   const methods = [...new Set((order.payments ?? []).map((p) => PAYMENT_PT[p.method] ?? p.method))];
   const paymentLabel = methods.length ? methods.join(', ') : '—';
   const orderType = ORDER_TYPE_PT[order.orderType ?? 'PICKUP'] ?? order.orderType ?? 'Retirada';
@@ -75,7 +79,7 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={isPaid ? 'success' : 'warning'}>{isPaid ? 'Pago' : 'A cobrar'}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}{order.status === 'CANCELLED' && <Badge tone="danger">Cancelado</Badge>}</div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={order.status === 'CANCELLED' ? 'danger' : 'info'}>{orderStatusLabel}</Badge><Badge tone={isPaid ? 'success' : order.paymentStatus === 'REFUNDED' ? 'danger' : 'warning'}>{paymentStatusLabel}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}</div>
       {order.status === 'CANCELLED' && order.cancellationReason && <p className="mt-2 text-xs text-danger">Motivo: {order.cancellationReason}</p>}
       <button type="button" className="mt-2 flex items-center gap-1 text-xs text-brand-600 hover:underline" onClick={() => setShowItems((v) => !v)}>
         {showItems ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}{showItems ? 'Ver menos' : 'Ver mais'}
