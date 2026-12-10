@@ -10,7 +10,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
-import { formatCurrency, formatNumber } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
 
 const formatUnitCost = (value: string | number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(Number(value) || 0);
 
