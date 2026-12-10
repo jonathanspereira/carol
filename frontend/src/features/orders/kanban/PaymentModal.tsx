@@ -13,7 +13,7 @@ import { formatCurrency } from '@/lib/format';
 
 const METHODS = [{ value: 'PIX', label: 'PIX' }, { value: 'CASH', label: 'Dinheiro' }, { value: 'DEBIT_CARD', label: 'Débito' }, { value: 'CREDIT_CARD', label: 'Crédito' }];
 interface OrderItem { id: string; name: string; quantity: string; total: string; }
-interface Order { id: string; orderNumber: string; total: string; amountPaid: string; paymentStatus: string; couponCode?: string | null; couponDiscountAmount?: string; items: OrderItem[]; }
+interface Order { id: string; orderNumber: string; total: string; subtotal?: string; amountPaid: string; paymentStatus: string; couponCode?: string | null; couponDiscountAmount?: string; items: OrderItem[]; }
 interface Split { method: string; amount: number; installments: number; }
 interface CouponQuote { couponCode: string; couponDiscountAmount: string; total: string; }
 
@@ -37,7 +37,8 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
 
   const baseTotal = Number(order?.total ?? 0);
   const paid = Number(order?.amountPaid ?? 0);
-  const manualDiscountAmount = !normalizedCoupon ? (discountType === 'PERCENT' ? baseTotal * discount / 100 : discount) : 0;
+  const discountBase = Number(order?.subtotal ?? baseTotal);
+  const manualDiscountAmount = !normalizedCoupon ? (discountType === 'PERCENT' ? discountBase * discount / 100 : discount) : 0;
   const previewTotal = normalizedCoupon ? (couponQuote ? Number(couponQuote.total) : baseTotal) : Math.max(0, baseTotal - manualDiscountAmount);
   const open_ = Math.max(0, previewTotal - paid);
   const splitsSum = splits.reduce((sum, split) => sum + (split.amount || 0), 0);
