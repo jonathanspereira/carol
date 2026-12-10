@@ -41,7 +41,7 @@ export function ChannelPricingEditor({ productId, initialPrices, basePrice }: {
     onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível salvar os preços'),
   });
 
-  return <Card title="Preços de venda por canal" description="Cada canal possui um preço independente. O preço principal do produto não é alterado.">
+  return <Card title="Preços de venda por canal"><p className="mb-3 text-xs text-ink-muted">Cada canal possui um preço independente. O preço principal do produto não é alterado.</p>
     <div className="grid gap-3 sm:grid-cols-2">
       {CHANNELS.map(({ key, label }) => {
         const price = Number(prices[key] || 0);
