@@ -330,8 +330,6 @@ export class OrderService {
     const subtotal = toDecimal(order.subtotal);
     const lineDiscounts = order.items.reduce((sum, item) => sum.plus(toDecimal(item.discount)), new Decimal(0));
     let couponDiscount = coupon.type === 'PERCENT' ? money(subtotal.times(toDecimal(coupon.value).div(100))) : money(toDecimal(coupon.value));
-    const maximum = money(subtotal.minus(lineDiscounts));
-    if (couponDiscount.gt(maximum)) couponDiscount = maximum;
     if (couponDiscount.isNegative()) couponDiscount = money(0);
     const discountTotal = money(lineDiscounts.plus(couponDiscount));
     let total = money(subtotal.minus(discountTotal).plus(toDecimal(order.additionsTotal)).plus(toDecimal(order.deliveryFee)));
