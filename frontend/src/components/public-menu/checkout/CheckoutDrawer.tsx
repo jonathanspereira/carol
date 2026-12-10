@@ -66,8 +66,6 @@ export function CheckoutDrawer({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [street, setStreet] = useState('');
   const [number, setNumber] = useState('');
   const [neighborhoodInternal, setNeighborhoodInternal] = useState('');
   const neighborhood = neighborhoodValue ?? neighborhoodInternal;
