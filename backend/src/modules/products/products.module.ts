@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Module, Param, Patch, Post, Query } from
 import { ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { CurrentTenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
@@ -118,7 +119,11 @@ class ProductsController {
     if (dto.categoryId) {
       await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
     }
-    await this.prisma.product.update({ where: { id }, data: { ...dto, ...(dto.channelPrices !== undefined ? { channelPrices: dto.channelPrices as never } : {}) } });
+    const updateData: Prisma.ProductUncheckedUpdateInput = {
+      ...dto,
+      ...(dto.channelPrices !== undefined ? { channelPrices: dto.channelPrices as Prisma.InputJsonValue } : {}),
+    };
+    await this.prisma.product.update({ where: { id }, data: updateData });
     await this.products.recomputeCost(companyId, id);
     return this.prisma.product.findUniqueOrThrow({
       where: { id },
