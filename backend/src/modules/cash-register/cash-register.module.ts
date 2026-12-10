@@ -28,7 +28,7 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
   @Get(':id/open-orders') @RequirePermissions('cash.view') async openOrders(@CurrentTenant() companyId: string, @Param('id') id: string) {
     const session = await this.prisma.cashSession.findFirst({ where: { id, companyId, status: 'OPEN' } });
     if (!session) throw new BadRequestException('Sessão de caixa não está aberta');
-    return this.prisma.order.findMany({ where: { companyId, status: { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] } }, select: { id: true, orderNumber: true, status: true, total: true, createdAt: true, customer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } });
+    return this.prisma.order.findMany({ where: { companyId, cashSessionId: id, status: { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] } }, select: { id: true, orderNumber: true, status: true, total: true, createdAt: true, customer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } });
   }
   @Get(':id/summary') @RequirePermissions('cash.view') async summary(@CurrentTenant() companyId: string, @Param('id') id: string) { return this.receiptsByMethod(companyId, id); }
 
