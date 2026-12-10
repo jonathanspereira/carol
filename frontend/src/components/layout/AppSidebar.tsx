@@ -34,7 +34,8 @@ export function AppSidebar({ open, onClose, collapsed, onToggleCollapsed }: { op
           const active = pathname === it.href || pathname.startsWith(it.href + '/');
           const Icon = it.icon;
           const children = (it.children ?? []).filter((child) => !child.permission || hasPermission(child.permission));
-          const isExpanded = expanded.includes(it.href) || active;
+          const childRouteActive = children.some((child) => pathname === child.href.split('?')[0] || pathname.startsWith(child.href.split('?')[0] + '/'));
+          const isExpanded = expanded.includes(it.href) || active || childRouteActive;
           return <div key={it.href} className="space-y-1">
             <div className={cn('flex items-center rounded-md text-sm font-medium', active ? 'bg-brand-50 text-brand-700' : 'text-ink-muted hover:bg-surface-muted hover:text-ink')}>
               <Link href={it.href} onClick={onClose} title={collapsed ? it.label : undefined} className={cn('flex min-w-0 flex-1 items-center gap-3 px-3 py-2', collapsed && 'justify-center px-0')}>
@@ -43,7 +44,8 @@ export function AppSidebar({ open, onClose, collapsed, onToggleCollapsed }: { op
               {!collapsed && children.length > 0 && <button type="button" onClick={() => toggle(it.href)} aria-label={isExpanded ? 'Recolher submenu' : 'Expandir submenu'} className="px-2 py-2"><ChevronDown className={cn('h-4 w-4 transition-transform', isExpanded && 'rotate-180')} /></button>}
             </div>
             {!collapsed && isExpanded && children.length > 0 && <div className="ml-5 space-y-1 border-l border-line pl-3">{children.map((child, index) => {
-              const childActive = pathname === child.href || (child.href !== it.href && pathname.startsWith(child.href + '/'));
+              const childPath = child.href.split('?')[0];
+              const childActive = pathname === childPath || (childPath !== it.href && pathname.startsWith(childPath + '/'));
               return <Link key={child.label + index} href={child.href} onClick={onClose} className={cn('block rounded px-2 py-1.5 text-xs', childActive ? 'bg-brand-50 font-semibold text-brand-700' : 'text-ink-muted hover:bg-surface-muted hover:text-ink')}>{child.label}</Link>;
             })}</div>}
           </div>;

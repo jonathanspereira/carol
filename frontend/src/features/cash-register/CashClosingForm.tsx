@@ -11,16 +11,16 @@ const METHOD_PT: Record<string, string> = { PIX: 'PIX', CASH: 'Dinheiro', DEBIT_
 interface Receipts { byMethod: { method: string; gross: string; fee: string; net: string; count: number }[]; totals: { gross: string; fee: string; net: string }; }
 
 export function CashClosingForm({ sessionId }: { sessionId: string }) {
-  const [actual, setActual] = useState(''); const [busy, setBusy] = useState(false); const [closed, setClosed] = useState<Receipts | null>(null);
+  const [actual, setActual] = useState(''); const [busy, setBusy] = useState(false); const [closed, setClosed] = useState<Receipts | null>(null); const [reconciliation, setReconciliation] = useState<{ expectedClosingBalance: string; actualClosingBalance: string; difference: string } | null>(null);
   const qc = useQueryClient(); const { success, error } = useToast();
   const { data: receipts } = useQuery({ queryKey: ['cash-summary', sessionId], enabled: !!sessionId, queryFn: () => api.get<Receipts>(`/cash-register/${sessionId}/summary`) });
 
-  const submit = async () => { setBusy(true); try { const r = await api.post<{ reconciliation: { difference: string }; receipts?: Receipts }>(`/cash-register/${sessionId}/close`, { actualClosingBalance: Number(actual.replace(',', '.')) }); if (r.receipts) setClosed(r.receipts); success(`Caixa fechado. Diferença: ${r.reconciliation?.difference ?? '0.00'}`); qc.invalidateQueries({ queryKey: ['cash-current'] }); } catch (e) { error(e instanceof Error ? e.message : 'Erro'); } finally { setBusy(false); } };
+  const submit = async () => { setBusy(true); try { const r = await api.post<{ reconciliation: { difference: string }; receipts?: Receipts }>(`/cash-register/${sessionId}/close`, { actualClosingBalance: Number(actual.replace(',', '.')) }); if (r.receipts) setClosed(r.receipts); if (r.reconciliation) setReconciliation(r.reconciliation); success(`Caixa fechado. Diferença: ${r.reconciliation?.difference ?? '0.00'}`); qc.invalidateQueries({ queryKey: ['cash-current'] }); } catch (e) { error(e instanceof Error ? e.message : 'Erro'); } finally { setBusy(false); } };
 
   return <div className="space-y-3">
     <ReceiptsSummary data={closed ?? receipts} />
-    <Input label="Valor contado (R$)" type="number" step="0.01" value={actual} onChange={(e) => setActual(e.target.value)} />
-    <Button className="w-full" variant="danger" loading={busy} onClick={submit}>Fechar caixa</Button>
+    {reconciliation && <div className="rounded-lg border border-line bg-surface-muted p-3 text-sm"><p className="mb-2 font-semibold">Conferência final</p><div className="flex justify-between"><span>Saldo esperado</span><strong>{formatCurrency(reconciliation.expectedClosingBalance)}</strong></div><div className="flex justify-between"><span>Valor contado</span><strong>{formatCurrency(reconciliation.actualClosingBalance)}</strong></div><div className="mt-2 flex justify-between border-t border-line pt-2"><span>Diferença</span><strong className={Number(reconciliation.difference) === 0 ? 'text-success' : 'text-danger'}>{formatCurrency(reconciliation.difference)}</strong></div></div>}
+    {!reconciliation && <><Input label="Valor contado em dinheiro (R$)" type="number" min="0" step="0.01" value={actual} onChange={(e) => setActual(e.target.value)} /><Button className="w-full" variant="danger" loading={busy} disabled={!actual.trim() || Number(actual) < 0} onClick={submit}>Confirmar fechamento</Button></>}
   </div>;
 }
 
