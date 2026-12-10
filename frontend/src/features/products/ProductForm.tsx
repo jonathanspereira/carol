@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/Switch';
 import { Card } from '@/components/ui/Card';
 
 export const productSchema = z.object({
-  name: z.string().min(1, 'Informe o nome'), description: z.string().optional(), sku: z.string().optional(), barcode: z.string().optional(),
+  name: z.string().min(1, 'Informe o nome'), description: z.string().optional(), barcode: z.string().optional(),
   salePrice: z.coerce.number().min(0, 'Preço inválido'), costPrice: z.coerce.number().min(0).optional(), imageUrl: z.string().optional(),
   active: z.boolean().default(true), available: z.boolean().default(true), trackStock: z.boolean().default(false), supportsHalfAndHalf: z.boolean().default(false)
 });
@@ -25,7 +25,6 @@ export function ProductForm({ defaultValues, onSubmit, submitting }: { defaultVa
       <Input label="Nome" {...register('name')} error={errors.name?.message} />
       <Input label="Preço de venda (R$)" type="number" step="0.01" {...register('salePrice')} error={errors.salePrice?.message} />
       <Input label="Custo (R$)" type="number" step="0.01" {...register('costPrice')} error={errors.costPrice?.message} />
-      <Input label="SKU" {...register('sku')} />
       <Input label="Código de barras" {...register('barcode')} />
       <Input label="URL da imagem" {...register('imageUrl')} />
       <div className="sm:col-span-2"><Textarea label="Descrição" {...register('description')} /></div>

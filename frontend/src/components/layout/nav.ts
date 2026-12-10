@@ -6,10 +6,7 @@ export interface NavItem { href: string; label: string; icon: LucideIcon; permis
 
 /** CAROL sidebar. Child links reuse existing feature routes. */
 export const NAV_ITEMS: NavItem[] = [
-  { href: '/orders', label: 'Gestor de Pedidos', icon: ShoppingCart, permission: 'orders.view', children: [
-    { href: '/orders', label: 'Pedidos', permission: 'orders.view' },
-    { href: '/orders/new', label: 'Novo pedido', permission: 'orders.create' },
-  ] },
+  { href: '/orders', label: 'Gestor de Pedidos', icon: ShoppingCart, permission: 'orders.view' },
   { href: '/menu-settings', label: 'Editor de Cardápio', icon: BookOpen, permission: 'settings.view', children: [
     { href: '/menu-settings', label: 'Configurações do editor', permission: 'settings.view' },
   ] },

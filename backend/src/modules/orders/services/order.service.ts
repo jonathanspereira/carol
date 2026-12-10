@@ -11,11 +11,8 @@ import { CreateOrderDto, OrderItemDto, SelectedProductOptionDto } from '../dto/o
 import { Decimal, money, toDecimal } from '../../../common/utils/money';
 
 export function generateOrderNumber5(): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = randomBytes(5);
-  let out = '';
-  for (let i = 0; i < 5; i++) out += alphabet[bytes[i] % alphabet.length];
-  return out;
+  return Array.from(bytes, (byte) => String(byte % 10)).join('');
 }
 
 export interface OptionValueEntry {
