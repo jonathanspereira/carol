@@ -35,7 +35,6 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
   async receiptsByMethod(companyId: string, sessionId: string) {
     const session = await this.prisma.cashSession.findFirst({ where: { id: sessionId, companyId } });
     if (!session) throw new BadRequestException('Sessão de caixa não encontrada');
-    const receivedUntil = session.closedAt ?? new Date();
     const payments = await this.prisma.payment.findMany({ where: { companyId, status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] }, OR: [
       { cashSessionId: sessionId },
       { order: { cashSessionId: sessionId } },
