@@ -71,7 +71,8 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
         </span>
         <span className="shrink-0 text-sm font-medium">{formatCurrency(order.total)}</span>
       </div>
-      {order.couponCode && Number(order.couponDiscountAmount ?? 0) > 0 && <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]"><Badge tone="success">Cupom {order.couponCode}</Badge><span className="text-emerald-700">Desconto: {formatCurrency(order.couponDiscountAmount ?? 0)}</span></div>}\n      <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-subtle"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)} · {formatDateTime(order.createdAt)}</div>
+      {order.couponCode && Number(order.couponDiscountAmount ?? 0) > 0 && <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]"><Badge tone="success">Cupom {order.couponCode}</Badge><span className="text-emerald-700">Desconto: {formatCurrency(order.couponDiscountAmount ?? 0)}</span></div>}
+      <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-subtle"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)} · {formatDateTime(order.createdAt)}</div>
       <p className="mt-2 truncate text-xs font-medium text-ink">{order.customer?.name ?? 'Balcão'}</p>
       <p className="flex items-center gap-1 text-[11px] text-ink-muted"><Phone className="h-3 w-3" />{order.customer?.phone ?? '—'}</p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
