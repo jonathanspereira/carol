@@ -33,7 +33,14 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
   @Get(':id/summary') @RequirePermissions('cash.view') async summary(@CurrentTenant() companyId: string, @Param('id') id: string) { return this.receiptsByMethod(companyId, id); }
 
   async receiptsByMethod(companyId: string, sessionId: string) {
-    const payments = await this.prisma.payment.findMany({ where: { companyId, status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] }, OR: [{ cashSessionId: sessionId }, { order: { cashSessionId: sessionId } }] }, select: { method: true, amount: true, feeAmount: true, netAmount: true } });
+    const session = await this.prisma.cashSession.findFirst({ where: { id: sessionId, companyId } });
+    if (!session) throw new BadRequestException('Sessão de caixa não encontrada');
+    const receivedUntil = session.closedAt ?? new Date();
+    const payments = await this.prisma.payment.findMany({ where: { companyId, status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] }, OR: [
+      { cashSessionId: sessionId },
+      { order: { cashSessionId: sessionId } },
+      { confirmedAt: { gte: session.openedAt, lte: receivedUntil } },
+    ] }, select: { method: true, amount: true, feeAmount: true, netAmount: true } });
     return this.aggregateReceipts(payments);
   }
   aggregateReceipts(payments: { method: string; amount: unknown; feeAmount: unknown; netAmount: unknown }[]) {

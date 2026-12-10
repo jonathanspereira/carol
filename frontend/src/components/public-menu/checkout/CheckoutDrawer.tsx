@@ -39,6 +39,10 @@ interface CheckoutDrawerProps {
   /** controlled neighborhood for per-area delivery quoting */
   neighborhoodValue?: string;
   onNeighborhoodChange?: (v: string) => void;
+  couponCode: string;
+  onCouponChange: (value: string) => void;
+  quoteError: string | null;
+  quoteLoading: boolean;
 }
 
 export function CheckoutDrawer({
@@ -54,6 +58,10 @@ export function CheckoutDrawer({
   onSubmitOrder,
   neighborhoodValue,
   onNeighborhoodChange,
+  couponCode,
+  onCouponChange,
+  quoteError,
+  quoteLoading,
 }: CheckoutDrawerProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -73,7 +81,6 @@ export function CheckoutDrawer({
   const [needsChange, setNeedsChange] = useState(false);
   const [changeFor, setChangeFor] = useState('');
   const [notes, setNotes] = useState('');
-  const [couponCode, setCouponCode] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Stable idempotency key per cart snapshot / checkout attempt
@@ -300,7 +307,9 @@ export function CheckoutDrawer({
         {/* Coupon */}
         <section className="space-y-2">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Cupom</h4>
-          <Input label="Código do cupom (opcional)" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="EXEMPLO10" />
+          <Input label="Código do cupom (opcional)" value={couponCode} onChange={(e) => onCouponChange(e.target.value.toUpperCase())} placeholder="EXEMPLO10" />
+          {quoteLoading && <p className="text-xs text-ink-muted">Atualizando valor do cupom…</p>}
+          {quoteError && <p role="alert" className="text-xs text-danger">{quoteError}</p>}
         </section>
 
         {/* Payment Method */}
@@ -404,6 +413,7 @@ export function CheckoutDrawer({
               )}
             </span>
           </div>
+          {quote && Number(quote.discountTotal) > 0 && <div className="flex justify-between text-xs text-emerald-700"><span>Desconto do cupom</span><span>- {formatCurrency(quote.discountTotal)}</span></div>}
           <div className="flex justify-between text-xs text-ink-muted">
             <span>Taxa de entrega</span>
             <span>
@@ -428,7 +438,7 @@ export function CheckoutDrawer({
           </div>
         )}
 
-        <Button type="submit" loading={submitting} className="w-full" size="lg">
+        <Button type="submit" loading={submitting} disabled={quoteLoading || !!quoteError} className="w-full" size="lg">
           Confirmar pedido · {formatCurrency(total)}
         </Button>
       </form>

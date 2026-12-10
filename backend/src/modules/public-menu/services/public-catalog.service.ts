@@ -325,10 +325,12 @@ export class PublicCatalogService {
       orderDiscount: 0,
     });
     const subtotalWithAdditions = money(preDeliveryTotals.subtotal.plus(preDeliveryTotals.additionsTotal));
-    const deliveryFee = this.computeDeliveryFee(ctx, dto.orderType, subtotalWithAdditions, (dto as PublicQuoteDto).neighborhood);
+    const deliveryFee = this.computeDeliveryFee(ctx, dto.orderType, subtotalWithAdditions, dto.neighborhood);
+    const coupon = await this.orders.resolveCoupon(ctx.companyId, dto.couponCode);
     const totals = this.orderPricing.computeOrderTotals(prepared.pricingLines, {
       deliveryFee,
-      orderDiscount: 0,
+      orderDiscount: coupon?.value ?? 0,
+      orderDiscountType: coupon?.type ?? 'VALUE',
     });
 
     const meetsMinimumOrder = subtotalWithAdditions.gte(ctx.settings.minimumOrderAmount);

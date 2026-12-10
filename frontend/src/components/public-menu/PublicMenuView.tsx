@@ -51,6 +51,7 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [checkoutNeighborhood, setCheckoutNeighborhood] = useState('');
+  const [couponCode, setCouponCode] = useState('');
 
   const [quote, setQuote] = useState<PublicQuoteResponse | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -71,36 +72,21 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
   // UTM attribution: capture query params + persist through checkout
   useEffect(() => { captureUtmFromLocation(slug); }, [slug]);
 
-  // Server-authoritative cart quote whenever cart or orderType changes
+  // Recalcula o orçamento no servidor, inclusive o desconto, enquanto o cupom é digitado.
   useEffect(() => {
     if (!menu || cart.items.length === 0 || cart.hasUnavailableItems) {
-      setQuote(null);
-      setQuoteError(null);
-      return;
+      setQuote(null); setQuoteError(null); setQuoteLoading(false); return;
     }
     let cancelled = false;
     setQuoteLoading(true);
-    publicMenuApi
-      .quoteCart(slug, orderType, toOrderPayloadItems(cart.items), orderType === 'DELIVERY' ? checkoutNeighborhood : undefined)
-      .then((q) => {
-        if (!cancelled) {
-          setQuote(q);
-          setQuoteError(null);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setQuote(null);
-          setQuoteError(err instanceof Error ? err.message : 'Erro ao validar itens da sacola.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setQuoteLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [slug, menu, orderType, cart.items, cart.hasUnavailableItems, checkoutNeighborhood]);
+    const timeout = setTimeout(() => {
+      publicMenuApi.quoteCart(slug, orderType, toOrderPayloadItems(cart.items), orderType === 'DELIVERY' ? checkoutNeighborhood : undefined, couponCode.trim() || undefined)
+        .then((q) => { if (!cancelled) { setQuote(q); setQuoteError(null); } })
+        .catch((err) => { if (!cancelled) { setQuote(null); setQuoteError(err instanceof Error ? err.message : 'Erro ao validar itens ou cupom.'); } })
+        .finally(() => { if (!cancelled) setQuoteLoading(false); });
+    }, couponCode.trim() ? 350 : 0);
+    return () => { cancelled = true; clearTimeout(timeout); };
+  }, [slug, menu, orderType, cart.items, cart.hasUnavailableItems, checkoutNeighborhood, couponCode]);
 
   const normalizedSearch = search.trim().toLowerCase();
 
@@ -365,6 +351,10 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
         onSubmitOrder={handleSubmitOrder}
         neighborhoodValue={checkoutNeighborhood}
         onNeighborhoodChange={setCheckoutNeighborhood}
+        couponCode={couponCode}
+        onCouponChange={setCouponCode}
+        quoteError={quoteError}
+        quoteLoading={quoteLoading}
       />
     </div>
   );

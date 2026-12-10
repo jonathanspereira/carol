@@ -45,8 +45,9 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
     mutationFn: async () => {
       // apply coupon/discount first (adjust order total), then register split payments
       if (coupon.trim() || discount > 0) { const hasCoupon = !!coupon.trim(); const payload: Record<string, unknown> = { orderDiscountType: discountType, couponCode: hasCoupon ? coupon.trim() : '' }; if (discount > 0 || !hasCoupon) payload.orderDiscount = discount; await api.patch(`/orders/${orderId}`, payload); }
-      for (const s of splits.filter((x) => x.amount > 0)) {
-        await api.post('/payments', { orderId, method: s.method, amount: s.amount, installments: s.method === 'CREDIT_CARD' ? s.installments : 1, cardType: s.method === 'CREDIT_CARD' ? 'CREDIT' : s.method === 'DEBIT_CARD' ? 'DEBIT' : 'NOT_APPLICABLE', confirmed: s.method !== 'PIX', ...(s.method === 'CASH' && changeFor.trim() ? { changeFor: Number(changeFor.replace(',', '.')) || 0 } : {}) });
+      const attemptId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pay-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      for (const [index, s] of splits.filter((x) => x.amount > 0).entries()) {
+        await api.post('/payments', { orderId, method: s.method, amount: s.amount, installments: s.method === 'CREDIT_CARD' ? s.installments : 1, cardType: s.method === 'CREDIT_CARD' ? 'CREDIT' : s.method === 'DEBIT_CARD' ? 'DEBIT' : 'NOT_APPLICABLE', confirmed: s.method !== 'PIX', idempotencyKey: `${attemptId}-${index}`, ...(s.method === 'CASH' && changeFor.trim() ? { changeFor: Number(changeFor.replace(',', '.')) || 0 } : {}) });
       }
     },
     onSuccess: () => { success('Pagamento registrado'); invalidate(); onClose(); },
@@ -58,7 +59,7 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
   return <Modal open={open} onClose={onClose} title={order ? `Pagamento · ${order.orderNumber}` : 'Pagamento'} className="max-w-2xl"
     footer={order ? <>
       <Button variant="outline" onClick={() => applyDiscount.mutate()} loading={applyDiscount.isPending}>Aplicar desconto</Button>
-      <Button onClick={() => register.mutate()} loading={register.isPending} disabled={splitsSum <= 0}>Registrar pagamento</Button>
+      <Button onClick={() => register.mutate()} loading={register.isPending} disabled={splitsSum <= 0 || register.isPending || order.paymentStatus === 'PAID' || open_ <= 0}>Registrar pagamento</Button>
     </> : undefined}>
     {isLoading || !order ? <LoadingState /> : <div className="space-y-4 text-sm">
       {/* valor em aberto */}
@@ -91,6 +92,7 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
         <div className="grid gap-2 sm:grid-cols-2"><Input label="Recebido em dinheiro (para troco)" type="number" step="0.01" min={0} value={changeFor} onChange={(e) => setChangeFor(e.target.value)} placeholder="Opcional" /></div>
       )}
       <Badge tone={order.paymentStatus === 'PAID' ? 'success' : 'warning'}>{order.paymentStatus === 'PAID' ? 'Pago' : 'A cobrar'}</Badge>
+      {order.paymentStatus === 'PAID' && <p className="text-xs text-emerald-700">Este pedido já possui pagamento registrado. Um novo registro está bloqueado.</p>}
     </div>}
   </Modal>;
 }

@@ -42,6 +42,7 @@ export class PublicOrderItemDto {
 export class PublicQuoteDto {
   @IsEnum(['DELIVERY', 'PICKUP']) orderType!: 'DELIVERY' | 'PICKUP';
   @IsOptional() @IsString() @MaxLength(120) neighborhood?: string;
+  @IsOptional() @IsString() @MaxLength(64) couponCode?: string;
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
