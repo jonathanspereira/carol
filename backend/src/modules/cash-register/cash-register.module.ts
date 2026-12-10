@@ -9,12 +9,31 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
   @Get('sessions/:id/movements') @RequirePermissions('cash.view') movements(@CurrentTenant() companyId: string, @Param('id') id: string) { return this.prisma.cashMovement.findMany({ where: { companyId, cashSessionId: id }, orderBy: { occurredAt: 'asc' } }); }
   @Post('open') @RequirePermissions('cash.open') async open(@CurrentTenant() companyId: string, @CurrentUser() user: AuthUser, @Body() dto: OpenCashDto) { if (dto.openingBalance < 0) throw new BadRequestException('Saldo inicial inválido'); const register = dto.cashRegisterId ? await this.prisma.cashRegister.findFirstOrThrow({ where: { id: dto.cashRegisterId, companyId } }) : await this.prisma.cashRegister.findFirst({ where: { companyId, status: 'ACTIVE' } }); if (!register) throw new BadRequestException('Nenhum caixa cadastrado'); if (!register.allowMultipleSessions) { const open = await this.prisma.cashSession.findFirst({ where: { companyId, cashRegisterId: register.id, status: 'OPEN' } }); if (open) throw new BadRequestException('Já existe uma sessão de caixa aberta neste caixa'); } const session = await this.prisma.$transaction(async (tx) => { const s = await tx.cashSession.create({ data: { companyId, cashRegisterId: register.id, operatorId: user.userId, openingBalance: money(dto.openingBalance) } }); await tx.cashMovement.create({ data: { companyId, cashSessionId: s.id, type: 'OPENING', amount: money(dto.openingBalance), description: 'Abertura de caixa', operatorId: user.userId } }); return s; }); await this.audit.record({ companyId, userId: user.userId, action: 'cash.open', entityType: 'CashSession', entityId: session.id, after: { openingBalance: dto.openingBalance } }); return session; }
 
+  @Get('today/summary') @RequirePermissions('cash.view') async todaySummary(@CurrentTenant() companyId: string) {
+    const settings = await this.prisma.companySettings.findUnique({ where: { companyId }, select: { timezone: true } });
+    const timezone = settings?.timezone || 'America/Recife';
+    const now = new Date();
+    const dateParts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+    const part = (type: string) => dateParts.find((p) => p.type === type)?.value ?? '0';
+    const year = Number(part('year')); const month = Number(part('month')); const day = Number(part('day'));
+    const utcMidnight = Date.UTC(year, month - 1, day);
+    const localAtUtcMidnight = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(utcMidnight));
+    const value = (type: string) => Number(localAtUtcMidnight.find((p) => p.type === type)?.value ?? 0);
+    const representedAsUtc = Date.UTC(value('year'), value('month') - 1, value('day'), value('hour'), value('minute'), value('second'));
+    const start = new Date(utcMidnight - (representedAsUtc - utcMidnight));
+    const payments = await this.prisma.payment.findMany({ where: { companyId, createdAt: { gte: start }, status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } }, select: { method: true, amount: true, feeAmount: true, netAmount: true } });
+    return this.aggregateReceipts(payments);
+  }
+
   @Get(':id/summary') @RequirePermissions('cash.view') async summary(@CurrentTenant() companyId: string, @Param('id') id: string) { return this.receiptsByMethod(companyId, id); }
 
   async receiptsByMethod(companyId: string, sessionId: string) {
     const payments = await this.prisma.payment.findMany({ where: { companyId, status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] }, OR: [{ cashSessionId: sessionId }, { order: { cashSessionId: sessionId } }] }, select: { method: true, amount: true, feeAmount: true, netAmount: true } });
+    return this.aggregateReceipts(payments);
+  }
+  aggregateReceipts(payments: { method: string; amount: unknown; feeAmount: unknown; netAmount: unknown }[]) {
     const agg = new Map<string, { method: string; gross: number; fee: number; net: number; count: number }>();
-    for (const p of payments) { const k = p.method; const cur = agg.get(k) ?? { method: k, gross: 0, fee: 0, net: 0, count: 0 }; cur.gross += Number(p.amount); cur.fee += Number(p.feeAmount); cur.net += Number(p.netAmount); cur.count += 1; agg.set(k, cur); }
+    for (const p of payments) { const cur = agg.get(p.method) ?? { method: p.method, gross: 0, fee: 0, net: 0, count: 0 }; cur.gross += Number(p.amount); cur.fee += Number(p.feeAmount); cur.net += Number(p.netAmount); cur.count += 1; agg.set(p.method, cur); }
     const byMethod = [...agg.values()].map((x) => ({ ...x, gross: x.gross.toFixed(2), fee: x.fee.toFixed(2), net: x.net.toFixed(2) }));
     const totals = payments.reduce((a, p) => ({ gross: a.gross + Number(p.amount), fee: a.fee + Number(p.feeAmount), net: a.net + Number(p.netAmount) }), { gross: 0, fee: 0, net: 0 });
     return { byMethod, totals: { gross: totals.gross.toFixed(2), fee: totals.fee.toFixed(2), net: totals.net.toFixed(2) } };

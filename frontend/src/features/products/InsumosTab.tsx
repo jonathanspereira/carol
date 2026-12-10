@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { DataTable } from '@/components/ui/DataTable';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
@@ -18,6 +19,8 @@ interface Ingredient {
   purchaseUnit?: string | null;
   conversionFactor?: string | number;
   averageCost: string;
+  categoryId?: string | null;
+  category?: { name: string } | null;
   inventory?: { currentQuantity: string; minQuantity?: string };
 }
 
@@ -33,6 +36,8 @@ export function InsumosTab() {
   const [quantity, setQuantity] = useState('');
   const [purchaseTotal, setPurchaseTotal] = useState('');
   const [supplier, setSupplier] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: () => api.get<{id:string;name:string;active:boolean}[]>('/categories') });
 
   const { data = [], isLoading, isError } = useQuery({
     queryKey: ['ingredients'],
@@ -41,13 +46,14 @@ export function InsumosTab() {
 
   const reset = () => {
     setMode(null); setSelected(null); setName(''); setBaseUnit('g'); setPurchaseUnit('kg');
-    setConversionFactor('1000'); setQuantity(''); setPurchaseTotal(''); setSupplier('');
+    setConversionFactor('1000'); setQuantity(''); setPurchaseTotal(''); setSupplier(''); setCategoryId('');
   };
   const createIngredient = useMutation({
-    mutationFn: () => api.post('/ingredients', { name: name.trim(), baseUnit, purchaseUnit, conversionFactor: Number(conversionFactor) || 1 }),
+    mutationFn: () => api.post('/ingredients', { name: name.trim(), baseUnit, purchaseUnit, conversionFactor: Number(conversionFactor) || 1, categoryId: categoryId || null }),
     onSuccess: () => { success('Insumo cadastrado'); qc.invalidateQueries({ queryKey: ['ingredients'] }); reset(); },
     onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível cadastrar o insumo'),
   });
+  const updateCategory = useMutation({ mutationFn: ({id, categoryId}: {id:string; categoryId:string}) => api.patch(`/ingredients/${id}`, { categoryId: categoryId || null }), onSuccess: () => { success('Categoria do insumo atualizada'); qc.invalidateQueries({ queryKey: ['ingredients'] }); }, onError: (e) => error(e instanceof Error ? e.message : 'Erro ao atualizar categoria') });
   const registerPurchase = useMutation({
     mutationFn: () => selected ? api.post(`/ingredients/${selected.id}/purchases`, {
       quantity: Number(quantity), unit: selected.purchaseUnit || selected.baseUnit,
@@ -67,6 +73,7 @@ export function InsumosTab() {
     </div>
     {!data.length ? <EmptyState title="Nenhum insumo cadastrado" description="Cadastre os ingredientes e matérias-primas usados nas fichas técnicas." /> : <DataTable rowKey={(i) => i.id} data={data} columns={[
       { key: 'name', header: 'Insumo' },
+      { key: 'category', header: 'Categoria', render: (i) => <Select value={i.categoryId ?? ''} onChange={(e) => updateCategory.mutate({id:i.id, categoryId:e.target.value})} options={[{value:'',label:'Sem categoria'}, ...categories.filter(c=>c.active).map(c=>({value:c.id,label:c.name}))]} /> },
       { key: 'baseUnit', header: 'Unidade base' },
       { key: 'purchaseUnit', header: 'Unidade de compra', render: (i) => i.purchaseUnit || i.baseUnit },
       { key: 'averageCost', header: 'Custo médio / unidade base', render: (i) => formatCurrency(i.averageCost) },
@@ -76,6 +83,7 @@ export function InsumosTab() {
     <Modal open={mode === 'create'} onClose={reset} title="Cadastrar insumo" className="max-w-lg">
       <div className="space-y-3">
         <Input label="Nome do insumo" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Mussarela" />
+        <Select label="Categoria" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} options={[{value:'',label:'Sem categoria'}, ...categories.filter(c=>c.active).map(c=>({value:c.id,label:c.name}))]} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Unidade base (g, ml, un)" value={baseUnit} onChange={(e) => setBaseUnit(e.target.value)} />
           <Input label="Unidade de compra (kg, L, pacote)" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} />

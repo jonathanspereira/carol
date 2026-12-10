@@ -424,7 +424,8 @@ model Category {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  products Product[]
+  products    Product[]
+  ingredients Ingredient[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -524,6 +525,7 @@ model Ingredient {
   id               String    @id @default(uuid())
   companyId        String
   name             String
+  categoryId       String?
   baseUnit         String // g, ml, unit, kg...
   purchaseUnit     String? // kg, L, box...
   conversionFactor Decimal   @default(1) @db.Decimal(18, 6) // purchase -> base
@@ -533,12 +535,14 @@ model Ingredient {
   updatedAt        DateTime  @updatedAt
   deletedAt        DateTime?
 
+  category    Category? @relation(fields: [categoryId], references: [id])
   purchases   IngredientPurchase[]
   recipeItems RecipeItem[]
   inventory   Inventory?
 
   @@index([companyId])
   @@index([companyId, name])
+  @@index([categoryId])
 }
 
 model IngredientPurchase {

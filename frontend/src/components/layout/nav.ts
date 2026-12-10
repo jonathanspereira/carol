@@ -4,7 +4,6 @@ import { ShoppingCart, BookOpen, Receipt, Store, Package } from 'lucide-react';
 export interface NavChild { href: string; label: string; permission?: string; }
 export interface NavItem { href: string; label: string; icon: LucideIcon; permission?: string; children?: NavChild[]; }
 
-/** CAROL sidebar. Child links reuse existing feature routes. */
 export const NAV_ITEMS: NavItem[] = [
   { href: '/orders', label: 'Gestor de Pedidos', icon: ShoppingCart, permission: 'orders.view' },
   { href: '/menu-settings', label: 'Editor de Cardápio', icon: BookOpen, permission: 'settings.view', children: [
@@ -12,8 +11,8 @@ export const NAV_ITEMS: NavItem[] = [
   ] },
   { href: '/products', label: 'Produtos', icon: Package, permission: 'products.view', children: [
     { href: '/products', label: 'Cadastro de produtos', permission: 'products.view' },
+    { href: '/categories', label: 'Categorias', permission: 'products.view' },
     { href: '/combos', label: 'Combos', permission: 'combos.manage' },
-    { href: '/pricing', label: 'Precificação e ficha técnica', permission: 'pricing.view' },
     { href: '/ingredients', label: 'Insumos', permission: 'products.view' },
   ] },
   { href: '/reports', label: 'Relatórios', icon: Receipt, permission: 'reports.view', children: [
