@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { useQuery } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -12,6 +14,7 @@ import {
   MessageCircle,
   ArrowLeft,
   RefreshCw,
+  Copy,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -49,6 +52,7 @@ export function OrderTrackingView({
   trackingToken: string;
   fallbackSlug?: string;
 }) {
+  const [copiedPix, setCopiedPix] = useState(false);
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['public-order-tracking', trackingToken],
     queryFn: () => publicMenuApi.getOrderTracking(trackingToken),
@@ -224,6 +228,27 @@ export function OrderTrackingView({
               {data.paymentStatusLabel}
             </Badge>
           </div>
+          {data.paymentMethod === 'PIX' && data.paymentStatus !== 'PAID' && !isCancelled && (
+            <div className="mt-4 border-t border-line pt-4">
+              {data.pixCopyPaste ? (
+                <div className="space-y-3 text-center">
+                  <p className="text-sm font-semibold text-ink">Pague com Pix</p>
+                  <p className="text-xs text-ink-muted">Escaneie o QR Code no aplicativo do seu banco ou copie o código Pix abaixo.</p>
+                  <div className="mx-auto flex w-fit rounded-xl border border-line bg-white p-3">
+                    <QRCodeSVG value={data.pixCopyPaste} size={220} level="M" marginSize={4} />
+                  </div>
+                  <p className="text-lg font-bold text-ink">{formatCurrency(data.total)}</p>
+                  <Button type="button" variant="outline" className="w-full" icon={<Copy className="h-4 w-4" />} onClick={async () => {
+                    try { await navigator.clipboard.writeText(data.pixCopyPaste!); setCopiedPix(true); } catch { setCopiedPix(false); }
+                  }}>
+                    {copiedPix ? 'Código Pix copiado' : 'Copiar código Pix'}
+                  </Button>
+                </div>
+              ) : (
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">A loja ainda não configurou os dados Pix para gerar o QR Code. Entre em contato pelo WhatsApp para receber os dados de pagamento.</p>
+              )}
+            </div>
+          )}
         </Card>
 
         {whatsappDigits && (

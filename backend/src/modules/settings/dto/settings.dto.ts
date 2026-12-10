@@ -57,6 +57,9 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() @MaxLength(20) locale?: string;
 
   @IsOptional() businessHoursJson?: unknown;
+  @IsOptional() @IsString() @MaxLength(77) pixKey?: string | null;
+  @IsOptional() @IsString() @MaxLength(25) pixMerchantName?: string | null;
+  @IsOptional() @IsString() @MaxLength(15) pixMerchantCity?: string | null;
   @IsOptional() closedDatesJson?: unknown;
   @IsOptional() paymentMethodsJson?: unknown;
 

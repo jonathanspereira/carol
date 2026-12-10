@@ -324,6 +324,9 @@ model CompanySettings {
 
   // Payments
   paymentMethodsJson Json? // enabled methods
+  pixKey             String? @db.VarChar(77)
+  pixMerchantName    String? @db.VarChar(25)
+  pixMerchantCity    String? @db.VarChar(15)
   taxRatePercent     Decimal @default(0) @db.Decimal(7, 4)
 
   // Costing

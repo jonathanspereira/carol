@@ -248,6 +248,7 @@ export interface PublicOrderTrackingResponse {
   paymentStatus: string;
   paymentStatusLabel: string;
   paymentMethod: PaymentMethod | null;
+  pixCopyPaste: string | null;
   changeFor: string | null;
   orderType: OrderType;
   customerFirstName: string;

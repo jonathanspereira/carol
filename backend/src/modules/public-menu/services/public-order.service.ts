@@ -10,6 +10,7 @@ import { randomUUID } from 'crypto';
 import { PublicCreateOrderDto } from '../dto/public-menu.dto';
 import { PublicCatalogService } from './public-catalog.service';
 import { money, toDecimal } from '../../../common/utils/money';
+import { buildPixPayload } from './pix-payload';
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
   DRAFT: 'Recebido',
@@ -376,6 +377,9 @@ export class PublicOrderService {
     });
 
     const primaryPayment = order.payments[0] ?? null;
+    const pixCopyPaste = primaryPayment?.method === PaymentMethod.PIX && order.paymentStatus !== 'PAID' && order.status !== 'CANCELLED' && settings?.pixKey && settings?.pixMerchantName && settings?.pixMerchantCity
+      ? buildPixPayload({ key: settings.pixKey, merchantName: settings.pixMerchantName, merchantCity: settings.pixMerchantCity, amount: money(order.total).toFixed(2), txid: order.orderNumber })
+      : null;
     const customerFirstName = order.customer?.name?.trim().split(/\s+/)[0] || 'Cliente';
 
     return {
@@ -387,6 +391,7 @@ export class PublicOrderService {
       paymentStatus: order.paymentStatus,
       paymentStatusLabel: PAYMENT_STATUS_LABELS[order.paymentStatus] ?? order.paymentStatus,
       paymentMethod: (primaryPayment?.method as PaymentMethod | undefined) ?? null,
+      pixCopyPaste,
       changeFor: primaryPayment?.changeFor ? money(primaryPayment.changeFor).toFixed(2) : null,
       orderType: order.orderType,
       customerFirstName,

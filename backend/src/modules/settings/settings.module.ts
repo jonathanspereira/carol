@@ -43,7 +43,7 @@ const ALLOWED_FIELDS: (keyof UpdateSettingsDto)[] = [
   'publicMenuEnabled', 'publicMenuSlug', 'bannerUrl', 'publicDescription', 'contactPhone',
   'whatsappNumber', 'publicAddress', 'deliveryEnabled', 'pickupEnabled', 'minimumOrderAmount',
   'defaultDeliveryFee', 'freeDeliveryThreshold', 'estimatedPrepMinutes', 'acceptingPublicOrders',
-  'deliveryAreasJson',
+  'deliveryAreasJson', 'pixKey', 'pixMerchantName', 'pixMerchantCity',
 ];
 
 @ApiTags('settings')

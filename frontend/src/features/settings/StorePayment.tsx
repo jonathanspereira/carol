@@ -42,19 +42,20 @@ function CouponManager() {
 
 export function StorePayment() {
   const qc = useQueryClient(); const { success, error } = useToast(); const { hasPermission } = useAuth(); const canManage = hasPermission('settings.manage');
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['settings'], queryFn: () => api.get<{ paymentMethodsJson?: string[] | null }>('/settings') });
-  const [methods, setMethods] = useState<string[]>(['PIX', 'CASH', 'DEBIT_CARD', 'CREDIT_CARD']); const [validationError, setValidationError] = useState<string | null>(null);
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['settings'], queryFn: () => api.get<{ paymentMethodsJson?: string[] | null; pixKey?: string | null; pixMerchantName?: string | null; pixMerchantCity?: string | null }>('/settings') });
+  const [methods, setMethods] = useState<string[]>(['PIX', 'CASH', 'DEBIT_CARD', 'CREDIT_CARD']); const [pixKey, setPixKey] = useState(''); const [pixMerchantName, setPixMerchantName] = useState(''); const [pixMerchantCity, setPixMerchantCity] = useState(''); const [validationError, setValidationError] = useState<string | null>(null);
 
   const cardFeesQuery = useQuery({ queryKey: ['card-fees'], queryFn: () => api.get<CardFeeRow[]>('/settings/card-fees').catch(() => [] as CardFeeRow[]), enabled: canManage });
   const [feeDrafts, setFeeDrafts] = useState<Record<string, { percentageFee: string; fixedFee: string; active: boolean }>>({});
 
+  useEffect(() => { setPixKey(data?.pixKey ?? ''); setPixMerchantName(data?.pixMerchantName ?? ''); setPixMerchantCity(data?.pixMerchantCity ?? ''); }, [data]);
   useEffect(() => { const m = Array.isArray(data?.paymentMethodsJson) && data.paymentMethodsJson.length ? data.paymentMethodsJson : ['PIX', 'CASH', 'DEBIT_CARD', 'CREDIT_CARD']; setMethods(m); }, [data]);
   useEffect(() => { const rows = cardFeesQuery.data ?? []; const d: Record<string, { percentageFee: string; fixedFee: string; active: boolean }> = {}; for (const r of rows) d[r.id] = { percentageFee: String(r.percentageFee ?? '0'), fixedFee: String(r.fixedFee ?? '0'), active: r.active !== false }; setFeeDrafts(d); }, [cardFeesQuery.data]);
 
   const save = useMutation({ mutationFn: (payload: Record<string, unknown>) => api.patch('/settings', payload), onSuccess: () => { success('Pagamento salvo!'); setValidationError(null); qc.invalidateQueries({ queryKey: ['settings'] }); }, onError: (e) => error(e instanceof Error ? e.message : 'Erro ao salvar pagamento') });
   const toggle = (m: string) => setMethods((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
 
-  const onSubmit = (e: React.FormEvent) => { e.preventDefault(); if (!methods.length) { setValidationError('Selecione ao menos uma forma de pagamento.'); return; } setValidationError(null); save.mutate({ paymentMethodsJson: methods }); };
+  const onSubmit = (e: React.FormEvent) => { e.preventDefault(); if (!methods.length) { setValidationError('Selecione ao menos uma forma de pagamento.'); return; } setValidationError(null); if (methods.includes('PIX') && (!pixKey.trim() || !pixMerchantName.trim() || !pixMerchantCity.trim())) { setValidationError('Para receber Pix pelo cardápio, informe a chave, o nome do titular e a cidade.'); return; } save.mutate({ paymentMethodsJson: methods, pixKey: pixKey.trim() || null, pixMerchantName: pixMerchantName.trim() || null, pixMerchantCity: pixMerchantCity.trim() || null }); };
 
   const saveFeeRow = async (row: CardFeeRow) => { const d = feeDrafts[row.id]; if (!d) return; const percentageFee = Number(d.percentageFee.replace(',', '.')) || 0; const fixedFee = Number(d.fixedFee.replace(',', '.')) || 0; if (percentageFee < 0 || fixedFee < 0) { error('Taxas não podem ser negativas.'); return; } try { await api.put('/settings/card-fees', { id: row.id, method: row.method, cardType: row.cardType, installments: row.installments, percentageFee, fixedFee, active: d.active }); success('Taxa salva!'); qc.invalidateQueries({ queryKey: ['card-fees'] }); } catch (e) { error(e instanceof Error ? e.message : 'Erro ao salvar taxa'); } };
 
@@ -67,6 +68,15 @@ export function StorePayment() {
     <Card title="Formas de pagamento aceitas no cardápio" action={<Badge tone="info">{methods.length} ativa(s)</Badge>}>
       <div className="space-y-2.5">{PAYMENT_OPTIONS.map((opt) => { const Icon = opt.icon; return <label key={opt.value} className="flex items-center justify-between rounded-md border border-line px-3 py-2 text-sm"><span className="flex items-center gap-2"><Icon className="h-4 w-4 text-brand-600" />{opt.label}</span><input type="checkbox" checked={methods.includes(opt.value)} onChange={() => toggle(opt.value)} disabled={!canManage} className="h-4 w-4 accent-brand-600" /></label>; })}</div>
       <p className="mt-3 text-xs text-ink-muted">Formas já suportadas no registro de pedidos (PIX, Dinheiro, Crédito, Débito). Pagamentos existentes não são afetados.</p>
+    </Card>
+    <Card title="Recebimento via Pix no cardápio">
+      <div className="space-y-3">
+        <p className="text-xs text-ink-muted">Esses dados serão usados para gerar um QR Code com o valor exato de cada pedido. O pagamento continuará pendente até a loja confirmar o recebimento.</p>
+        <Input label="Chave Pix" value={pixKey} onChange={(e) => setPixKey(e.target.value)} disabled={!canManage} placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" maxLength={77} />
+        <Input label="Nome do titular" value={pixMerchantName} onChange={(e) => setPixMerchantName(e.target.value)} disabled={!canManage} placeholder="Nome que aparece no banco" maxLength={25} />
+        <Input label="Cidade" value={pixMerchantCity} onChange={(e) => setPixMerchantCity(e.target.value)} disabled={!canManage} placeholder="Ex.: CAMARAGIBE" maxLength={15} />
+        <p className="text-xs text-ink-muted">A chave Pix só será enviada à tela de acompanhamento de pedidos pagos via Pix.</p>
+      </div>
     </Card>
     <Card title="Taxas de cartão (configuração existente)">
       {feeRows.length === 0 ? <p className="text-xs text-ink-muted">Nenhuma regra de taxa de cartão cadastrada.</p> : <div className="space-y-3">{feeRows.map((row) => { const d = feeDrafts[row.id] ?? { percentageFee: '0', fixedFee: '0', active: true }; return <div key={row.id} className="grid grid-cols-2 items-end gap-2 rounded-md border border-line p-3 sm:grid-cols-[1fr_90px_90px_auto_auto]"><div className="col-span-2 sm:col-span-1"><p className="text-sm font-medium">{row.method} · {row.cardType} · {row.installments}x</p></div><Input label="% taxa" value={d.percentageFee} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, percentageFee: e.target.value } }))} /><Input label="Taxa fixa" value={d.fixedFee} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, fixedFee: e.target.value } }))} /><label className="flex h-10 items-center gap-1 text-xs"><input type="checkbox" checked={d.active} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, active: e.target.checked } }))} />Ativa</label>{canManage && <Button type="button" variant="outline" size="sm" onClick={() => saveFeeRow(row)}>Salvar</Button>}</div>; })}</div>}
