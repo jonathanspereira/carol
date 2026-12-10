@@ -189,6 +189,7 @@ export class PublicCatalogService {
           productId: ci.productId,
           quantity: Number(ci.quantity),
           optional: ci.optional,
+          priceDelta: money(ci.priceDelta).toFixed(2),
           product: {
             id: ci.product.id,
             name: ci.product.name,

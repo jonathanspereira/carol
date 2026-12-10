@@ -1,2 +1,3 @@
 ALTER TABLE "Combo" ADD COLUMN "anchorProductId" TEXT;
 ALTER TABLE "Combo" ADD COLUMN "choiceGroupsJson" JSONB;
+ALTER TABLE "ComboItem" ADD COLUMN "priceDelta" DECIMAL(14,2) NOT NULL DEFAULT 0;

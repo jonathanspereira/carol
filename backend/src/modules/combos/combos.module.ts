@@ -12,6 +12,7 @@ class ComboItemDto {
   @IsString() productId!: string;
   @IsNumber() @Min(0.01) @Type(() => Number) quantity!: number;
   @IsOptional() @IsBoolean() optional?: boolean;
+  @IsOptional() @IsNumber() @Min(0) @Type(() => Number) priceDelta?: number;
 }
 
 class ComboDto {
@@ -128,6 +129,7 @@ class CombosController {
           productId: i.productId,
           quantity: i.quantity,
           optional: i.optional ?? false,
+          priceDelta: i.priceDelta ?? 0,
         })),
       });
       return c;

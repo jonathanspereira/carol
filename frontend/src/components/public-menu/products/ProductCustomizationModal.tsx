@@ -48,6 +48,8 @@ export function ProductCustomizationModal({
   const [selectedValues, setSelectedValues] = useState<Record<string, string[]>>({});
   const [toggleQuantities, setToggleQuantities] = useState<Record<string, number>>({});
   const [comboOptionalIds, setComboOptionalIds] = useState<string[]>([]);
+  const [comboGroupSelections, setComboGroupSelections] = useState<Record<string, string[]>>({});
+  const [wantsSache, setWantsSache] = useState(true);
   const [notes, setNotes] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [serverLineTotal, setServerLineTotal] = useState<string | null>(null);
@@ -68,6 +70,8 @@ export function ProductCustomizationModal({
       setNotes(editingItem.notes ?? '');
       setQuantity(editingItem.quantity);
       setComboOptionalIds(editingItem.comboSelectedProductIds ?? []);
+      setComboGroupSelections(Object.fromEntries((editingItem.comboGroupSelections ?? []).map((g) => [g.groupId, g.productIds])));
+      setWantsSache(editingItem.wantsSache ?? true);
 
       const vals: Record<string, string[]> = {};
       const qtys: Record<string, number> = {};
@@ -84,6 +88,8 @@ export function ProductCustomizationModal({
       setSelectedValues({});
       setToggleQuantities({});
       setComboOptionalIds([]);
+      setComboGroupSelections({});
+      setWantsSache(true);
       setNotes('');
       setQuantity(1);
     }
@@ -152,6 +158,15 @@ export function ProductCustomizationModal({
 
   // Validate required / min / max constraints on options
   const validationMessage = useMemo(() => {
+    if (combo) {
+      for (const group of combo.choiceGroups ?? []) {
+        const count = comboGroupSelections[group.id]?.length ?? 0;
+        const min = Math.max(0, group.minSelect ?? (group.required ? 1 : 0));
+        const max = Math.max(min, group.maxSelect ?? 1);
+        if (count < min) return `Escolha ao menos ${min} opção(ões) em "${group.name}".`;
+        if (count > max) return `Escolha no máximo ${max} opção(ões) em "${group.name}".`;
+      }
+    }
     if (product) {
       if (halfAndHalf && !secondFlavorId) {
         return 'Selecione o segundo sabor para o pedido meio a meio.';
@@ -172,14 +187,16 @@ export function ProductCustomizationModal({
       }
     }
     return null;
-  }, [product, halfAndHalf, secondFlavorId, selectedValues, toggleQuantities]);
+  }, [product, combo, comboGroupSelections, halfAndHalf, secondFlavorId, selectedValues, toggleQuantities]);
 
   const itemPayload: PublicOrderItemPayload | null = useMemo(() => {
     if (combo) {
       return {
         comboId: combo.id,
         quantity,
-        comboSelectedProductIds: comboOptionalIds,
+        comboSelectedProductIds: [...new Set([...comboOptionalIds, ...Object.values(comboGroupSelections).flat()])],
+        comboGroupSelections: Object.entries(comboGroupSelections).map(([groupId, productIds]) => ({ groupId, productIds })),
+        wantsSache,
         notes: notes.trim() || undefined,
       };
     }
@@ -196,7 +213,7 @@ export function ProductCustomizationModal({
       notes: notes.trim() || undefined,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combo, product, quantity, comboOptionalIds, notes, variationId, halfAndHalf, secondFlavorId, selectedValues, toggleQuantities]);
+  }, [combo, product, quantity, comboOptionalIds, comboGroupSelections, wantsSache, notes, variationId, halfAndHalf, secondFlavorId, selectedValues, toggleQuantities]);
 
   // Ask backend for authoritative price quote whenever selection changes
   useEffect(() => {
@@ -272,8 +289,10 @@ export function ProductCustomizationModal({
           comboId: combo.id,
           name: combo.name,
           imageUrl: combo.imageUrl,
-          comboSelectedProductIds: comboOptionalIds,
-          customizationSummary: optionalNames,
+          comboSelectedProductIds: [...new Set([...comboOptionalIds, ...Object.values(comboGroupSelections).flat()])],
+          comboGroupSelections: Object.entries(comboGroupSelections).map(([groupId, productIds]) => ({ groupId, productIds })),
+          wantsSache,
+          customizationSummary: [...optionalNames, wantsSache ? 'Com sachês' : 'Sem sachês'],
           notes: notes.trim() || undefined,
           quantity,
           estimatedUnitPrice: unitPriceStr,
@@ -315,7 +334,8 @@ export function ProductCustomizationModal({
         secondFlavorProductId: halfAndHalf ? secondFlavorId : undefined,
         secondFlavorName: secondFlavor?.name,
         selectedOptions,
-        customizationSummary: summary,
+        wantsSache,
+        customizationSummary: [...summary, wantsSache ? 'Com sachês' : 'Sem sachês'],
         notes: notes.trim() || undefined,
         quantity,
         estimatedUnitPrice: unitPriceStr,
@@ -601,6 +621,18 @@ export function ProductCustomizationModal({
             </ul>
           </div>
 
+          {(combo.choiceGroups ?? []).map((group) => {
+            const selected = comboGroupSelections[group.id] ?? [];
+            return <section key={group.id} className="space-y-2 rounded-lg border border-line p-3">
+              <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-semibold">{group.name}</h4><span className="text-xs text-ink-muted">{group.required ? 'Obrigatório' : 'Opcional'} · {group.minSelect ?? (group.required ? 1 : 0)}–{group.maxSelect ?? 1} escolha(s)</span></div>
+              {group.productIds.map((productId) => {
+                const option = combo.items.find((it) => it.productId === productId);
+                if (!option) return null;
+                const checked = selected.includes(productId);
+                return <label key={productId} className="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={checked} onChange={(e) => setComboGroupSelections((prev) => { const current = prev[group.id] ?? []; const next = e.target.checked ? [...current, productId] : current.filter((id) => id !== productId); return { ...prev, [group.id]: next }; })} className="h-4 w-4 accent-brand-600" /><span>{option.product.name}</span><span className="ml-auto text-xs text-ink-muted">{Number(option.priceDelta) > 0 ? `+ ${formatCurrency(option.priceDelta)}` : 'Sem acréscimo'}</span></label>;
+              })}
+            </section>;
+          })}
           <Textarea
             label="Observações (opcional)"
             placeholder="Alguma observação para o combo?"
@@ -611,6 +643,15 @@ export function ProductCustomizationModal({
         </div>
       )}
 
+      {(product || combo) && (
+        <section className="rounded-lg border border-line bg-surface-subtle p-3">
+          <h4 className="mb-2 text-sm font-semibold text-ink">Deseja sachês?</h4>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setWantsSache(true)} className={cn('rounded-md border px-3 py-2 text-sm', wantsSache ? 'border-brand-600 bg-brand-50 font-semibold text-brand-900' : 'border-line bg-white')}>Sim, enviar</button>
+            <button type="button" onClick={() => setWantsSache(false)} className={cn('rounded-md border px-3 py-2 text-sm', !wantsSache ? 'border-brand-600 bg-brand-50 font-semibold text-brand-900' : 'border-line bg-white')}>Não precisa</button>
+          </div>
+        </section>
+      )}
       {(validationMessage || quoteError) && (
         <div className="mt-4 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <AlertCircle className="h-4 w-4 shrink-0" />

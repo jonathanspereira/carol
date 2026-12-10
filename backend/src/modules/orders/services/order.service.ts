@@ -722,6 +722,7 @@ export class OrderService {
         opts.enforceAvailability ?? false,
       );
       extraAdditionsPerUnit = extraAdditionsPerUnit.plus(optEval.priceDeltaPerUnit.times(toDecimal(ci.quantity)));
+      if (ci.optional) extraAdditionsPerUnit = extraAdditionsPerUnit.plus(toDecimal(ci.priceDelta ?? 0).times(toDecimal(ci.quantity)));
       extraCostPerUnit = extraCostPerUnit.plus(optEval.costDeltaPerUnit.times(toDecimal(ci.quantity)));
 
       comboComponents.push({
@@ -729,6 +730,7 @@ export class OrderService {
         name: prod.name,
         quantity: ci.quantity.toString(),
         optional: ci.optional,
+        ...(ci.optional ? { priceDelta: money(ci.priceDelta ?? 0).toFixed(2) } : {}),
         ...(varObj ? { variation: varObj } : {}),
         ...(optEval.selectedSummary.length ? { selectedOptions: optEval.selectedSummary } : {}),
       });
@@ -755,6 +757,7 @@ export class OrderService {
       indirectCost: new Decimal(0),
       customizationJson: {
         ...(typeof item.customization === 'object' && item.customization ? item.customization as Record<string, unknown> : {}),
+        ...(item.wantsSache !== undefined ? { wantsSache: item.wantsSache } : {}),
         isCombo: true,
         comboId: combo.id,
         ...(combo.anchorProductId ? { anchorProductId: combo.anchorProductId } : {}),

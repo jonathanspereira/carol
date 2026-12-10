@@ -20,6 +20,7 @@ interface ComboItemRow {
   productId: string;
   quantity: number;
   optional: boolean;
+  priceDelta?: number;
   product?: { id: string; name: string };
 }
 interface Combo {
@@ -80,7 +81,7 @@ export function CombosTab() {
         anchorProductId: anchorProductId || null,
         choiceGroups,
         active,
-        items: items.filter((i) => i.productId).map((i) => ({ productId: i.productId, quantity: Number(i.quantity) || 1, optional: !!i.optional })),
+        items: items.filter((i) => i.productId).map((i) => ({ productId: i.productId, quantity: Number(i.quantity) || 1, optional: !!i.optional, priceDelta: Number(i.priceDelta) || 0 })),
       };
       return editingId ? api.put(`/combos/${editingId}`, payload) : api.post('/combos', payload);
     },
@@ -103,7 +104,7 @@ export function CombosTab() {
     setActive(true);
     setAnchorProductId('');
     setChoiceGroups([]);
-    setItems([{ productId: '', quantity: 1, optional: false }]);
+    setItems([{ productId: '', quantity: 1, optional: false, priceDelta: 0 }]);
     setOpen(true);
   };
 
@@ -123,6 +124,7 @@ export function CombosTab() {
         productId: i.productId,
         quantity: Number(i.quantity) || 1,
         optional: !!i.optional,
+        priceDelta: Number(i.priceDelta) || 0,
       })),
     );
     setOpen(true);
@@ -201,7 +203,7 @@ export function CombosTab() {
           <div className="space-y-2 border-t border-line pt-3">
             <p className="text-xs font-semibold uppercase text-ink-muted">Itens do combo</p>
             {items.map((it, idx) => (
-              <div key={idx} className="grid grid-cols-[1fr_80px_auto_auto] items-end gap-2">
+              <div key={idx} className="grid grid-cols-[1fr_72px_100px_auto_auto] items-end gap-2">
                 <Select
                   label="Produto"
                   value={it.productId}
@@ -215,6 +217,7 @@ export function CombosTab() {
                   value={it.quantity}
                   onChange={(e) => setItems((arr) => arr.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))}
                 />
+                <Input label="Acréscimo (R$)" type="number" min="0" step="0.01" value={it.priceDelta ?? 0} onChange={(e) => setItems((arr) => arr.map((x, i) => (i === idx ? { ...x, priceDelta: Number(e.target.value) } : x)))} />
                 <label className="flex h-10 items-center gap-1 text-xs">
                   <input
                     type="checkbox"
