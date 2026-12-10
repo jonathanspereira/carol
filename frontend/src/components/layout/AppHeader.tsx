@@ -6,10 +6,10 @@ import { CashRegisterStatus } from './CashRegisterStatus';
 import { GlobalNewOrderButton } from './GlobalNewOrderButton';
 import { NotificationCenter } from './NotificationCenter';
 import { UserProfileMenu } from './UserProfileMenu';
+import { StorePauseControl } from './StorePauseControl';
 import { useHeaderCtx } from './HeaderContext';
 import { NAV_ITEMS } from './nav';
 
-// Per-page primary action (each page shows a DIFFERENT button). Page can override via useSetPageHeader.
 const PAGE_ACTIONS: Record<string, React.ReactNode> = {};
 
 function deriveTitle(pathname: string): string {
@@ -32,9 +32,8 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
     </div>
     <div className="flex items-center gap-2 md:gap-3">
       {action}
-      {/* badge de caixa aberto/fechado SEMPRE em todas as telas */}
+      <StorePauseControl />
       <CashRegisterStatus />
-      {/* + NOVO PEDIDO global em toda tela autenticada */}
       <GlobalNewOrderButton />
       <NotificationCenter />
       <UserProfileMenu />
