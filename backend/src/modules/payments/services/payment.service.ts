@@ -34,14 +34,17 @@ export interface CreatePaymentInput { orderId: string; method: PaymentMethod; ca
       const payments = await tx.payment.findMany({
         where: { companyId, orderId: order.id, status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
       });
+      let selectedPayment: (typeof payments)[number] | undefined;
+      let previouslyRefundedOnPayment = new Decimal(0);
       if (input.paymentId) {
-        const selected = payments.find((payment) => payment.id === input.paymentId);
-        if (!selected) throw new BadRequestException('O pagamento informado não pertence a este pedido ou não está confirmado.');
+        selectedPayment = payments.find((payment) => payment.id === input.paymentId);
+        if (!selectedPayment) throw new BadRequestException('O pagamento informado não pertence a este pedido ou não está confirmado.');
         const previousRefunds = await tx.refund.aggregate({
-          where: { companyId, paymentId: selected.id },
+          where: { companyId, paymentId: selectedPayment.id },
           _sum: { amount: true },
         });
-        const refundableFromPayment = money(toDecimal(selected.netAmount).minus(previousRefunds._sum.amount ?? 0));
+        previouslyRefundedOnPayment = toDecimal(previousRefunds._sum.amount ?? 0);
+        const refundableFromPayment = money(toDecimal(selectedPayment.netAmount).minus(previouslyRefundedOnPayment));
         if (amount.gt(refundableFromPayment)) {
           throw new BadRequestException(`O estorno excede o valor líquido disponível deste pagamento (R$ ${refundableFromPayment.toFixed(2)}).`);
         }
@@ -78,15 +81,10 @@ export interface CreatePaymentInput { orderId: string; method: PaymentMethod; ca
         where: { id: order.id },
         data: { amountRefunded: result.newAmountRefunded },
       });
-      if (input.paymentId) {
-        const selected = payments.find((payment) => payment.id === input.paymentId)!;
-        const previousRefunds = await tx.refund.aggregate({
-          where: { companyId, paymentId: selected.id },
-          _sum: { amount: true },
-        });
-        const refundedOnPayment = toDecimal(previousRefunds._sum.amount ?? 0).plus(result.refundAmount);
-        const paymentStatus: PaymentStatus = refundedOnPayment.gte(selected.netAmount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
-        await tx.payment.update({ where: { id: selected.id }, data: { status: paymentStatus } });
+      if (selectedPayment) {
+        const refundedOnPayment = previouslyRefundedOnPayment.plus(result.refundAmount);
+        const paymentStatus: PaymentStatus = refundedOnPayment.gte(selectedPayment.netAmount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+        await tx.payment.update({ where: { id: selectedPayment.id }, data: { status: paymentStatus } });
       }
       await tx.financialTransaction.create({
         data: {
