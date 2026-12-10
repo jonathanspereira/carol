@@ -1141,7 +1141,7 @@ model RecurringExpense {
 }
 
 
-enum LoyaltyTransactionType { EARN REDEEM REFUND_REVERSAL ADJUSTMENT EXPIRATION }
+enum LoyaltyTransactionType {\n  EARN\n  REDEEM\n  REFUND_REVERSAL\n  ADJUSTMENT\n  EXPIRATION\n}
 model CustomerAccount {
   id String @id @default(uuid())
   companyId String
