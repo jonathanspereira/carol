@@ -20,6 +20,8 @@ interface CashCurrent {
 
 export default function CashRegisterPage() {
   const [actionOpen, setActionOpen] = useState(false);
+  const [actionMode, setActionMode] = useState<'open' | 'close'>('open');
+  const [closingSessionId, setClosingSessionId] = useState('');
   const { data, isLoading } = useQuery({ queryKey: ['cash-current'], queryFn: () => api.get<CashCurrent>('/cash-register/current'), refetchInterval: 30000 });
   const opened = data?.status === 'CASH_OPEN';
   const session = data?.session;
@@ -37,7 +39,7 @@ export default function CashRegisterPage() {
             <p className="text-sm text-ink-muted">{opened ? 'A sessão está recebendo movimentações.' : 'Abra o caixa para iniciar uma nova sessão.'}</p>
           </div>
         </div>
-        <Button onClick={() => setActionOpen(true)} disabled={isLoading}>{opened ? 'Conferir e fechar caixa' : 'Abrir caixa'}</Button>
+        <Button onClick={() => { setActionMode(opened ? 'close' : 'open'); setClosingSessionId(session?.id ?? ''); setActionOpen(true); }} disabled={isLoading}>{opened ? 'Conferir e fechar caixa' : 'Abrir caixa'}</Button>
       </div>
       {opened && session && <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
         <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Saldo inicial</p><p className="mt-1 text-lg font-semibold">{formatCurrency(session.openingBalance)}</p></div>
@@ -48,8 +50,8 @@ export default function CashRegisterPage() {
       <Card title="Conferência do caixa"><p className="text-sm text-ink-muted">No fechamento, confira o dinheiro físico contado, compare com o saldo esperado e registre qualquer divergência.</p></Card>
       <Card title="Formas de recebimento"><p className="text-sm text-ink-muted">Dinheiro compõe o caixa físico. Pix e cartões são recebimentos eletrônicos e aparecem separados no resumo da sessão.</p></Card>
     </div>
-    <Modal open={actionOpen} onClose={() => setActionOpen(false)} title={opened ? 'Fechamento de caixa' : 'Abertura de caixa'} className="max-w-xl">
-      {opened && session ? <CashClosingForm sessionId={session.id} /> : <CashOpeningForm />}
+    <Modal open={actionOpen} onClose={() => setActionOpen(false)} title={actionMode === 'close' ? 'Fechamento de caixa' : 'Abertura de caixa'} className="max-w-xl">
+      {actionMode === 'close' ? <CashClosingForm sessionId={closingSessionId} /> : <CashOpeningForm />}
       <div className="mt-4 flex justify-end"><Button variant="outline" onClick={() => setActionOpen(false)}>Fechar janela</Button></div>
     </Modal>
   </PageContainer>;
