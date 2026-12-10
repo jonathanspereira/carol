@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -15,6 +15,7 @@ const METHODS = [{ value: 'PIX', label: 'PIX' }, { value: 'CASH', label: 'Dinhei
 interface OrderItem { id: string; name: string; quantity: string; total: string; }
 interface Order { id: string; orderNumber: string; total: string; subtotal?: string; discountTotal?: string; couponCode?: string | null; couponDiscountAmount?: string; amountPaid: string; paymentStatus: string; items: OrderItem[]; }
 interface Split { method: string; amount: number; installments: number; }
+interface CouponQuote { couponCode: string; couponDiscountAmount: string; discountTotal: string; total: string; }
 
 export function PaymentModal({ orderId, open, onClose }: { orderId: string | null; open: boolean; onClose: () => void }) {
   const qc = useQueryClient(); const { success, error } = useToast();
@@ -25,20 +26,23 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
   const [changeFor, setChangeFor] = useState(''); // CASH: value customer will pay / for change
   const [discountType, setDiscountType] = useState<'VALUE' | 'PERCENT'>('PERCENT');
   const [discount, setDiscount] = useState(0);
+  useEffect(() => { if (order) setCoupon(order.couponCode ?? ''); }, [order?.id, order?.couponCode]);
+  const normalizedCoupon = coupon.trim();
+  const { data: couponQuote, isFetching: couponQuoteLoading, error: couponQuoteError } = useQuery({ queryKey: ['order-coupon-quote', orderId, normalizedCoupon], enabled: !!orderId && open && normalizedCoupon.length > 0, queryFn: () => api.post<CouponQuote>('/orders/' + orderId + '/coupon/quote', { couponCode: normalizedCoupon }), retry: false, staleTime: 0 });
 
   // order total AFTER coupon/discount
   const baseTotal = Number(order?.total ?? 0);
   const discountAmount = discountType === 'PERCENT' ? (baseTotal * discount) / 100 : discount;
   const totalDue = Math.max(0, baseTotal - discountAmount);
   const paid = Number(order?.amountPaid ?? 0);
-  const open_ = Math.max(0, totalDue - paid); // valor em aberto
+  const open_ = totalDue; // valor em aberto
   const splitsSum = splits.reduce((a, s) => a + (s.amount || 0), 0);
 
   const invalidate = () => { qc.invalidateQueries({ queryKey: ['orders-kanban'] }); qc.invalidateQueries({ queryKey: ['order', orderId] }); };
 
   const applyDiscount = useMutation({
-    mutationFn: () => { const hasCoupon = !!coupon.trim(); const payload: Record<string, unknown> = { orderDiscountType: discountType, couponCode: hasCoupon ? coupon.trim() : '' }; if (discount > 0 || !hasCoupon) payload.orderDiscount = discount; return api.patch(`/orders/${orderId}`, payload); },
-    onSuccess: invalidate, onError: (e) => error(e instanceof Error ? e.message : 'Erro ao aplicar desconto'),
+    mutationFn: () => { const hasCoupon = !!coupon.trim(); const payload: Record<string, unknown> = hasCoupon ? { couponCode: coupon.trim() } : { couponCode: '', orderDiscountType: discountType, orderDiscount: discount }; return api.patch<Order>('/orders/' + orderId, payload); },
+    onSuccess: (updated) => { qc.setQueryData(['order', orderId], updated); invalidate(); success(updated.couponCode ? 'Cupom ' + updated.couponCode + ' aplicado' : 'Desconto atualizado'); }, onError: (e) => error(e instanceof Error ? e.message : 'Erro ao aplicar desconto'),
   });
 
   const register = useMutation({
@@ -59,11 +63,11 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
   return <Modal open={open} onClose={onClose} title={order ? `Pagamento · ${order.orderNumber}` : 'Pagamento'} className="max-w-2xl"
     footer={order ? <>
       <Button variant="outline" onClick={() => applyDiscount.mutate()} loading={applyDiscount.isPending}>Aplicar desconto</Button>
-      <Button onClick={() => register.mutate()} loading={register.isPending} disabled={splitsSum <= 0 || register.isPending || order.paymentStatus === 'PAID' || open_ <= 0}>Registrar pagamento</Button>
+      <Button onClick={() => register.mutate()} loading={register.isPending} disabled={splitsSum <= 0 || register.isPending || order.paymentStatus === 'PAID' || open_ <= 0 || (normalizedCoupon.length > 0 && (!couponQuote || couponQuoteLoading || !!couponQuoteError))}>Registrar pagamento</Button>
     </> : undefined}>
     {isLoading || !order ? <LoadingState /> : <div className="space-y-4 text-sm">
       {/* valor em aberto */}
-      <div className="rounded-md border border-line bg-surface-muted p-3"><Row label="Total do pedido" value={formatCurrency(baseTotal)} /><Row label="Desconto do cupom" value={`- ${formatCurrency(order.couponDiscountAmount ?? 0)}`} />{order.couponCode && <Row label="Cupom aplicado" value={order.couponCode} />}<Row label="Pago" value={formatCurrency(paid)} /><div className="border-t border-line pt-1"><Row label="Valor em aberto" value={formatCurrency(open_)} bold /></div></div>
+      <div className="rounded-md border border-line bg-surface-muted p-3"><Row label="Total do pedido" value={formatCurrency(previewTotal)} /><Row label="Desconto do cupom" value={`- ${formatCurrency(order.couponDiscountAmount ?? 0)}`} />{order.couponCode && <Row label="Cupom aplicado" value={order.couponCode} />}{(couponQuote?.couponCode ?? order.couponCode) && <Row label="Cupom" value={couponQuote?.couponCode ?? order.couponCode ?? ""} />}<Row label="Pago" value={formatCurrency(paid)} /><div className="border-t border-line pt-1"><Row label="Valor em aberto" value={formatCurrency(open_)} bold /></div>{normalizedCoupon && couponQuoteLoading && <p className="text-xs text-ink-muted">Validando cupom…</p>}{normalizedCoupon && couponQuoteError && <p className="text-xs text-danger">{couponQuoteError instanceof Error ? couponQuoteError.message : "Cupom inválido"}</p>}</div>
 
       {/* produtos do pedido */}
       <div><p className="mb-1 text-xs font-semibold uppercase text-ink-muted">Produtos do pedido</p><ul className="space-y-1 rounded-md border border-line p-2">{order.items.map((i) => <li key={i.id} className="flex justify-between gap-2"><span>{i.quantity}× {i.name}</span><span>{formatCurrency(i.total)}</span></li>)}</ul></div>

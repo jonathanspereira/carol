@@ -102,6 +102,12 @@ export class OrdersController {
     return this.orders.create(companyId, user.userId, dto);
   }
 
+  @Post(':id/coupon/quote')
+  @RequirePermissions('orders.edit')
+  quoteCoupon(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() body: { couponCode?: string }) {
+    return this.orders.quoteCoupon(companyId, id, body?.couponCode ?? '');
+  }
+
   @Patch(':id')
   @RequirePermissions('orders.edit')
   update(

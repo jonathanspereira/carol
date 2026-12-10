@@ -320,6 +320,25 @@ export class OrderService {
     return this.get(companyId, id);
   }
 
+
+  async quoteCoupon(companyId: string, id: string, couponCode: string): Promise<{ couponCode: string; couponDiscountAmount: string; discountTotal: string; total: string }> {
+    const order = await this.prisma.order.findFirst({ where: { id, companyId }, include: { items: true } });
+    if (!order) throw new NotFoundException('Pedido não encontrado');
+    if (order.status === 'CANCELLED') throw new BadRequestException('Pedido cancelado');
+    const coupon = await this.resolveCoupon(companyId, couponCode);
+    if (!coupon) throw new BadRequestException('Informe um cupom válido');
+    const subtotal = toDecimal(order.subtotal);
+    const lineDiscounts = order.items.reduce((sum, item) => sum.plus(toDecimal(item.discount)), new Decimal(0));
+    let couponDiscount = coupon.type === 'PERCENT' ? money(subtotal.times(toDecimal(coupon.value).div(100))) : money(toDecimal(coupon.value));
+    const maximum = money(subtotal.minus(lineDiscounts));
+    if (couponDiscount.gt(maximum)) couponDiscount = maximum;
+    if (couponDiscount.isNegative()) couponDiscount = money(0);
+    const discountTotal = money(lineDiscounts.plus(couponDiscount));
+    let total = money(subtotal.minus(discountTotal).plus(toDecimal(order.additionsTotal)).plus(toDecimal(order.deliveryFee)));
+    if (total.isNegative()) total = money(0);
+    return { couponCode: coupon.code, couponDiscountAmount: couponDiscount.toFixed(2), discountTotal: discountTotal.toFixed(2), total: total.toFixed(2) };
+  }
+
   async updateOrder(
     companyId: string,
     userId: string,
