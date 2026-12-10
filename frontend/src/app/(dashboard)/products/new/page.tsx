@@ -1,5 +1,2 @@
 import { redirect } from 'next/navigation';
-
-export default function NewProductPage() {
-  redirect('/products');
-}
+export default function NewProductPage() { redirect('/products?tab=produto'); }

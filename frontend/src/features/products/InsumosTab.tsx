@@ -12,6 +12,8 @@ import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { formatCurrency, formatNumber } from '@/lib/format';
 
+const formatUnitCost = (value: string | number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(Number(value) || 0);
+
 interface Ingredient {
   id: string;
   name: string;
@@ -44,6 +46,8 @@ export function InsumosTab() {
     queryFn: () => api.get<Ingredient[]>('/ingredients'),
   });
 
+  const selectedIngredient = selected ? data.find((item) => item.id === selected.id) ?? selected : null;
+
   const reset = () => {
     setMode(null); setSelected(null); setName(''); setBaseUnit('g'); setPurchaseUnit('kg');
     setConversionFactor('1000'); setQuantity(''); setPurchaseTotal(''); setSupplier(''); setCategoryId('');
@@ -55,8 +59,8 @@ export function InsumosTab() {
   });
   const updateCategory = useMutation({ mutationFn: ({id, categoryId}: {id:string; categoryId:string}) => api.patch(`/ingredients/${id}`, { categoryId: categoryId || null }), onSuccess: () => { success('Categoria do insumo atualizada'); qc.invalidateQueries({ queryKey: ['ingredients'] }); }, onError: (e) => error(e instanceof Error ? e.message : 'Erro ao atualizar categoria') });
   const registerPurchase = useMutation({
-    mutationFn: () => selected ? api.post(`/ingredients/${selected.id}/purchases`, {
-      quantity: Number(quantity), unit: selected.purchaseUnit || selected.baseUnit,
+    mutationFn: () => selectedIngredient ? api.post(`/ingredients/${selectedIngredient.id}/purchases`, {
+      quantity: Number(quantity), unit: selectedIngredient.purchaseUnit || selectedIngredient.baseUnit,
       totalCost: Number(purchaseTotal), supplier: supplier.trim() || undefined,
     }) : Promise.reject(new Error('Selecione um insumo')),
     onSuccess: () => { success('Compra registrada e custo médio atualizado'); qc.invalidateQueries({ queryKey: ['ingredients'] }); qc.invalidateQueries({ queryKey: ['products'] }); reset(); },
@@ -76,7 +80,7 @@ export function InsumosTab() {
       { key: 'category', header: 'Categoria', render: (i) => <Select value={i.categoryId ?? ''} onChange={(e) => updateCategory.mutate({id:i.id, categoryId:e.target.value})} options={[{value:'',label:'Sem categoria'}, ...categories.filter(c=>c.active).map(c=>({value:c.id,label:c.name}))]} /> },
       { key: 'baseUnit', header: 'Unidade base' },
       { key: 'purchaseUnit', header: 'Unidade de compra', render: (i) => i.purchaseUnit || i.baseUnit },
-      { key: 'averageCost', header: 'Custo médio / unidade base', render: (i) => formatCurrency(i.averageCost) },
+      { key: 'averageCost', header: 'Custo médio / unidade base', render: (i) => formatUnitCost(i.averageCost) },
       { key: 'stock', header: 'Estoque', render: (i) => `${formatNumber(i.inventory?.currentQuantity ?? 0)} ${i.baseUnit}` },
       { key: 'action', header: 'Ação', render: (i) => <Button size="sm" variant="outline" onClick={() => { setSelected(i); setMode('purchase'); }}>Comprar</Button> },
     ]} />}
@@ -93,12 +97,12 @@ export function InsumosTab() {
         <div className="flex justify-end gap-2"><Button variant="outline" onClick={reset}>Cancelar</Button><Button loading={createIngredient.isPending} disabled={!name.trim() || !baseUnit.trim()} onClick={() => createIngredient.mutate()}>Salvar insumo</Button></div>
       </div>
     </Modal>
-    <Modal open={mode === 'purchase'} onClose={reset} title={selected ? `Registrar compra · ${selected.name}` : 'Registrar compra'} className="max-w-lg">
+    <Modal open={mode === 'purchase'} onClose={reset} title={selectedIngredient ? `Registrar compra · ${selectedIngredient.name}` : 'Registrar compra'} className="max-w-lg">
       <div className="space-y-3">
         {!selected && <div className="grid gap-2">{data.map((item) => <button key={item.id} type="button" onClick={() => setSelected(item)} className="rounded-md border border-line p-3 text-left text-sm hover:bg-surface-muted">{item.name} · {item.purchaseUnit || item.baseUnit}</button>)}</div>}
-        {selected && <>
-          <p className="text-sm text-ink-muted">Custo médio atual: {formatCurrency(selected.averageCost)} por {selected.baseUnit}.</p>
-          <Input label={`Quantidade comprada (${selected.purchaseUnit || selected.baseUnit})`} type="number" min="0.001" step="0.001" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+        {selectedIngredient && <>
+          <p className="text-sm text-ink-muted">Custo médio atual: {formatUnitCost(selectedIngredient.averageCost)} por {selectedIngredient.baseUnit}.</p>
+          <Input label={`Quantidade comprada (${selectedIngredient.purchaseUnit || selectedIngredient.baseUnit})`} type="number" min="0.001" step="0.001" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
           <Input label="Valor total pago (R$)" type="number" min="0" step="0.01" value={purchaseTotal} onChange={(e) => setPurchaseTotal(e.target.value)} />
           <Input label="Fornecedor (opcional)" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
           <div className="flex justify-end gap-2"><Button variant="outline" onClick={reset}>Cancelar</Button><Button loading={registerPurchase.isPending} disabled={Number(quantity) <= 0 || Number(purchaseTotal) < 0 || !purchaseTotal} onClick={() => registerPurchase.mutate()}>Registrar compra</Button></div>

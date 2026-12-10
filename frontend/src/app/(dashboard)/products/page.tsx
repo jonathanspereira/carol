@@ -1,19 +1,46 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs } from '@/components/ui/Tabs';
+import { LoadingState } from '@/components/ui/States';
 import { ProductsTab } from '@/features/products/ProductsTab';
 import { CombosTab } from '@/features/products/CombosTab';
 import { InsumosTab } from '@/features/products/InsumosTab';
 import { CategoriesTab } from '@/features/products/CategoriesTab';
 
-// Products with TABS: Produto / Combos / Insumos (Combos & Insumos removed from sidebar)
-export default function ProductsPage() {
-  const [tab, setTab] = useState('produto');
+const validTabs = ['produto', 'combos', 'insumos', 'categorias'] as const;
+type ProductTab = typeof validTabs[number];
+
+function ProductsPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const [tab, setTab] = useState<ProductTab>('produto');
+
+  useEffect(() => {
+    if (requestedTab && validTabs.includes(requestedTab as ProductTab)) setTab(requestedTab as ProductTab);
+  }, [requestedTab]);
+
+  const changeTab = (next: string) => {
+    if (!validTabs.includes(next as ProductTab)) return;
+    setTab(next as ProductTab);
+    router.replace(`/products?tab=${next}`, { scroll: false });
+  };
+
   return <PageContainer>
-    <PageHeader title="Produtos" description="Catálogo, combos e insumos" />
-    <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: 'produto', label: 'Produto' }, { value: 'combos', label: 'Combos' }, { value: 'insumos', label: 'Insumos' }, { value: 'categorias', label: 'Categorias' }]} /></div>
+    <PageHeader title="Produtos" description="Gerencie produtos, combos, insumos e categorias em um só lugar." />
+    <div className="mb-4"><Tabs value={tab} onChange={changeTab} tabs={[
+      { value: 'produto', label: 'Produto' },
+      { value: 'combos', label: 'Combos' },
+      { value: 'insumos', label: 'Insumos' },
+      { value: 'categorias', label: 'Categorias' },
+    ]} /></div>
     {tab === 'produto' ? <ProductsTab /> : tab === 'combos' ? <CombosTab /> : tab === 'insumos' ? <InsumosTab /> : <CategoriesTab />}
   </PageContainer>;
+}
+
+export default function ProductsPage() {
+  return <Suspense fallback={<LoadingState label="Carregando produtos..." />}><ProductsPageContent /></Suspense>;
 }

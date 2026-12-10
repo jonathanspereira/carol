@@ -10,10 +10,10 @@ export const NAV_ITEMS: NavItem[] = [
     { href: '/menu-settings', label: 'Configurações do editor', permission: 'settings.view' },
   ] },
   { href: '/products', label: 'Produtos', icon: Package, permission: 'products.view', children: [
-    { href: '/products', label: 'Cadastro de produtos', permission: 'products.view' },
-    { href: '/categories', label: 'Categorias', permission: 'products.view' },
-    { href: '/combos', label: 'Combos', permission: 'combos.manage' },
-    { href: '/ingredients', label: 'Insumos', permission: 'products.view' },
+    { href: '/products?tab=produto', label: 'Cadastro de produtos', permission: 'products.view' },
+    { href: '/products?tab=categorias', label: 'Categorias', permission: 'products.view' },
+    { href: '/products?tab=combos', label: 'Combos', permission: 'combos.manage' },
+    { href: '/products?tab=insumos', label: 'Insumos', permission: 'products.view' },
   ] },
   { href: '/reports', label: 'Relatórios', icon: Receipt, permission: 'reports.view', children: [
     { href: '/reports', label: 'Visão geral', permission: 'reports.view' },
