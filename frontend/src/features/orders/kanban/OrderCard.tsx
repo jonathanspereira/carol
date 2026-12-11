@@ -11,13 +11,12 @@ export interface KanbanOrder {
   id: string; orderNumber: string; total: string; status: string; paymentStatus: string; createdAt: string; cancellationReason?: string | null; couponCode?: string | null; couponDiscountAmount?: string | number | null;
   orderType?: string; source?: 'INTERNAL' | 'ONLINE'; amountPaid?: string;
   customer?: { name: string; phone?: string | null } | null;
+  delivery?: { addressJson?: { neighborhood?: string | null; number?: string | null } | null } | null;
   payments?: { method: string; amount: string; status?: string; changeFor?: string | null }[];
   items?: { id: string; name: string; quantity: string; total: string; unitPrice: string; customizationJson?: unknown }[];
 }
 
 const PAYMENT_PT: Record<string, string> = { PIX: 'PIX', CASH: 'Dinheiro', DEBIT_CARD: 'Débito', CREDIT_CARD: 'Crédito' };
-const ORDER_TYPE_PT: Record<string, string> = { PICKUP: 'Retirada', DELIVERY: 'Entrega' };
-const ORDER_STATUS_PT: Record<string, string> = { DRAFT: 'Rascunho', PENDING: 'Pendente', CONFIRMED: 'Confirmado', IN_PREPARATION: 'Em preparo', READY: 'Pronto', OUT_FOR_DELIVERY: 'Saiu para entrega', DELIVERED: 'Entregue', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' };
 const PAYMENT_STATUS_PT: Record<string, string> = { PENDING: 'A cobrar', PAID: 'Pago', PARTIALLY_PAID: 'Parcialmente pago', PARTIALLY_REFUNDED: 'Parcialmente estornado', REFUNDED: 'Estornado', FAILED: 'Falhou', CANCELLED: 'Cancelado' };
 
 function timeAgo(iso: string): string {
@@ -44,10 +43,11 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
   const troco = Math.max(0, paid - total, maxChangeFor - total);
   const isPaid = order.paymentStatus === 'PAID';
   const paymentStatusLabel = PAYMENT_STATUS_PT[order.paymentStatus] ?? 'A cobrar';
-  const orderStatusLabel = ORDER_STATUS_PT[order.status] ?? 'Status não identificado';
   const methods = [...new Set((order.payments ?? []).map((p) => PAYMENT_PT[p.method] ?? p.method))];
   const paymentLabel = methods.length ? methods.join(', ') : '—';
-  const orderType = ORDER_TYPE_PT[order.orderType ?? 'PICKUP'] ?? order.orderType ?? 'Retirada';
+  const deliveryAddress = order.delivery?.addressJson;
+  const condominium = deliveryAddress?.neighborhood?.trim();
+  const unit = deliveryAddress?.number?.trim();
   const items = order.items ?? [];
   const sachePreferences = items.map((item) => {
     const customization = item.customizationJson && typeof item.customizationJson === 'object' && !Array.isArray(item.customizationJson)
@@ -75,12 +75,12 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
       <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-subtle"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)} · {formatDateTime(order.createdAt)}</div>
       <p className="mt-2 truncate text-xs font-medium text-ink">{order.customer?.name ?? 'Balcão'}</p>
       <p className="flex items-center gap-1 text-[11px] text-ink-muted"><Phone className="h-3 w-3" />{order.customer?.phone ?? '—'}</p>
+      {(condominium || unit) && <div className="mt-1 space-y-0.5 text-[11px] text-ink-muted"><p>Condomínio: <span className="font-medium text-ink">{condominium || '—'}</span></p><p>Unidade: <span className="font-medium text-ink">{unit || '—'}</span></p></div>}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Badge tone="neutral">{orderType}</Badge>
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={order.status === 'CANCELLED' ? 'danger' : 'info'}>{orderStatusLabel}</Badge><Badge tone={isPaid ? 'success' : order.paymentStatus === 'REFUNDED' ? 'danger' : 'warning'}>{paymentStatusLabel}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}</div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={isPaid ? 'success' : order.paymentStatus === 'REFUNDED' ? 'danger' : 'warning'}>{paymentStatusLabel}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}</div>
       {order.status === 'CANCELLED' && order.cancellationReason && <p className="mt-2 text-xs text-danger">Motivo: {order.cancellationReason}</p>}
       <button type="button" className="mt-2 flex items-center gap-1 text-xs text-brand-600 hover:underline" onClick={() => setShowItems((v) => !v)}>
         {showItems ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}{showItems ? 'Ver menos' : 'Ver mais'}
