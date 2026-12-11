@@ -39,7 +39,7 @@ export function InsumosTab() {
   const [purchaseTotal, setPurchaseTotal] = useState('');
   const [supplier, setSupplier] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: () => api.get<{id:string;name:string;active:boolean}[]>('/categories') });
+  const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: () => api.get<{id:string;name:string;active:boolean}[]>('/categories?type=INGREDIENT') });
 
   const { data = [], isLoading, isError } = useQuery({
     queryKey: ['ingredients'],

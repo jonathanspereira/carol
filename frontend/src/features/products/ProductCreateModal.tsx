@@ -26,7 +26,7 @@ export function ProductCreateModal({ open, onClose, onCreated }: { open: boolean
   const [busy, setBusy] = useState(false);
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'], enabled: open,
-    queryFn: () => api.get<Category[]>('/categories'),
+    queryFn: () => api.get<Category[]>('/categories?type=PRODUCT'),
   });
 
   const submit = async () => {

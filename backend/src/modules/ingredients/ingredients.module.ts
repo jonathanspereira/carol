@@ -42,7 +42,7 @@ class IngredientsController {
   @RequirePermissions('ingredients.manage')
   async create(@CurrentTenant() companyId: string, @Body() dto: IngredientDto) {
     if (dto.categoryId) {
-      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
+      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, type: 'INGREDIENT', deletedAt: null } });
     }
     const ingredient = await this.prisma.ingredient.create({
       data: {
@@ -61,7 +61,7 @@ class IngredientsController {
   async update(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() dto: Partial<IngredientDto>) {
     await this.prisma.ingredient.findFirstOrThrow({ where: { id, companyId, deletedAt: null } });
     if (dto.categoryId) {
-      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
+      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, type: 'INGREDIENT', deletedAt: null } });
     }
     return this.prisma.ingredient.update({
       where: { id },

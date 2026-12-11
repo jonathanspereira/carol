@@ -89,6 +89,11 @@ enum CashMovementType {
   CLOSING
 }
 
+enum CategoryType {
+  PRODUCT
+  INGREDIENT
+}
+
 enum InventoryTarget {
   INGREDIENT
   PRODUCT
@@ -431,6 +436,7 @@ model Category {
   id        String    @id @default(uuid())
   companyId String
   name      String
+  type      CategoryType @default(PRODUCT)
   slug      String?
   color     String?
   active    Boolean   @default(true)
@@ -442,7 +448,7 @@ model Category {
   products    Product[]
   ingredients Ingredient[]
 
-  @@unique([companyId, name])
+  @@unique([companyId, type, name])
   @@index([companyId])
 }
 

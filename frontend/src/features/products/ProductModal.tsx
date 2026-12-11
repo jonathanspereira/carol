@@ -72,7 +72,7 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'],
     enabled: open,
-    queryFn: () => api.get<Category[]>('/categories'),
+    queryFn: () => api.get<Category[]>('/categories?type=PRODUCT'),
   });
 
   const invalidate = () => {
@@ -160,7 +160,6 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
               tabs={[
                 { value: 'geral', label: 'Geral e Cardápio' },
                 { value: 'adicionais', label: 'Variações e Adicionais' },
-                { value: 'receita', label: 'Receita' },
                 { value: 'precificacao', label: 'Precificação' },
                 { value: 'canais', label: 'Preços por canal' },
               ]}
@@ -261,12 +260,6 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                 />
               </Card>
             </div>
-          )}
-
-          {tab === 'receita' && (
-            <Card title="Receita">
-              <RecipeEditor recipe={recipe} onSave={(p) => saveRecipe.mutate(p)} saving={saveRecipe.isPending} />
-            </Card>
           )}
 
           {tab === 'precificacao' && (

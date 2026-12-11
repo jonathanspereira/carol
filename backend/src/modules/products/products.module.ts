@@ -103,7 +103,7 @@ class ProductsController {
   @RequirePermissions('products.create')
   async create(@CurrentTenant() companyId: string, @Body() dto: ProductDto) {
     if (dto.categoryId) {
-      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
+      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, type: 'PRODUCT', deletedAt: null } });
     }
     const product = await this.prisma.product.create({
       data: { companyId, ...dto, channelPrices: dto.channelPrices as never, salePrice: dto.salePrice, costPrice: dto.costPrice ?? 0 },
@@ -117,7 +117,7 @@ class ProductsController {
   async update(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() dto: Partial<ProductDto>) {
     await this.prisma.product.findFirstOrThrow({ where: { id, companyId, deletedAt: null } });
     if (dto.categoryId) {
-      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, deletedAt: null } });
+      await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, type: 'PRODUCT', deletedAt: null } });
     }
     const { channelPrices, ...productFields } = dto;
     const updateData: Prisma.ProductUncheckedUpdateInput = {
