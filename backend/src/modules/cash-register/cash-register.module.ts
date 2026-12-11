@@ -28,7 +28,7 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
   @Get(':id/open-orders') @RequirePermissions('cash.view') async openOrders(@CurrentTenant() companyId: string, @Param('id') id: string) {
     const session = await this.prisma.cashSession.findFirst({ where: { id, companyId, status: 'OPEN' } });
     if (!session) throw new BadRequestException('Sessão de caixa não está aberta');
-    return this.prisma.order.findMany({ where: { companyId, cashSessionId: id, status: { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] } }, select: { id: true, orderNumber: true, status: true, total: true, createdAt: true, customer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } });
+    return this.prisma.order.findMany({ where: { companyId, cashSessionId: id, status: { not: 'CANCELLED' }, OR: [{ status: { notIn: ['DELIVERED', 'COMPLETED'] } }, { paymentStatus: { not: 'PAID' } }] }, select: { id: true, orderNumber: true, status: true, paymentStatus: true, total: true, createdAt: true, customer: { select: { name: true } } }, orderBy: { createdAt: 'asc' } });
   }
   @Get(':id/summary') @RequirePermissions('cash.view') async summary(@CurrentTenant() companyId: string, @Param('id') id: string) { return this.receiptsByMethod(companyId, id); }
 
@@ -55,8 +55,8 @@ class MovementDto { @IsString() type!: 'DEPOSIT'|'WITHDRAWAL'|'ADJUSTMENT'; @IsN
     if (!session) throw new BadRequestException('Sessão de caixa não está aberta');
     // Recheck on the server immediately before closing; never trust only the client confirmation.
     const pendingOrders = await this.prisma.order.findMany({
-      where: { companyId, cashSessionId: id, status: { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] } },
-      select: { id: true, orderNumber: true, status: true, total: true },
+      where: { companyId, cashSessionId: id, status: { not: 'CANCELLED' }, OR: [{ status: { notIn: ['DELIVERED', 'COMPLETED'] } }, { paymentStatus: { not: 'PAID' } }] },
+      select: { id: true, orderNumber: true, status: true, paymentStatus: true, total: true },
       orderBy: { createdAt: 'asc' },
     });
     if (pendingOrders.length > 0 && dto.confirmWithOpenOrders !== true) {

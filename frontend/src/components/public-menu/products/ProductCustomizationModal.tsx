@@ -221,7 +221,7 @@ export function ProductCustomizationModal({
     let cancelled = false;
     const timer = setTimeout(() => {
       publicMenuApi
-        .quoteCart(slug, orderType, [itemPayload])
+        .quoteCart(slug, 'PICKUP', [itemPayload])
         .then((q) => {
           if (cancelled) return;
           const first = q.items[0];
