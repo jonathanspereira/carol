@@ -178,10 +178,16 @@ export class PublicOrderService {
             email: cleanEmail,
           },
         });
-      } else if (cleanEmail && !customer.email) {
+      } else if (customer.name !== cleanName || (cleanEmail && customer.email !== cleanEmail)) {
+        // The checkout name is authoritative for this order. Keep the existing
+        // customer record, but synchronize the name entered by the customer so
+        // online orders do not keep displaying a stale profile name.
         customer = await tx.customer.update({
           where: { id: customer.id },
-          data: { email: cleanEmail },
+          data: {
+            name: cleanName,
+            ...(cleanEmail ? { email: cleanEmail } : {}),
+          },
         });
       }
 
