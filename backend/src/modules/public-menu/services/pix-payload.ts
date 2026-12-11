@@ -18,6 +18,6 @@ export function buildPixPayload(input: { key: string; merchantName: string; merc
   if (!key || key.length > 77 || !Number.isFinite(amount) || amount <= 0) throw new Error('Dados Pix inválidos.');
   const merchantAccount = tlv('00', 'BR.GOV.BCB.PIX') + tlv('01', key);
   const additionalData = tlv('05', input.txid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || '***');
-  const body = [tlv('00', '01'), tlv('01', '12'), tlv('26', merchantAccount), tlv('52', '0000'), tlv('53', '986'), tlv('54', amount.toFixed(2)), tlv('58', 'BR'), tlv('59', normalizeMerchant(input.merchantName, 25)), tlv('60', normalizeMerchant(input.merchantCity, 15)), tlv('62', additionalData), '6304'].join('');
+  const body = [tlv('00', '01'), tlv('01', '11'), tlv('26', merchantAccount), tlv('52', '0000'), tlv('53', '986'), tlv('54', amount.toFixed(2)), tlv('58', 'BR'), tlv('59', normalizeMerchant(input.merchantName, 25)), tlv('60', normalizeMerchant(input.merchantCity, 15)), tlv('62', additionalData), '6304'].join('');
   return body + crc16(body);
 }
