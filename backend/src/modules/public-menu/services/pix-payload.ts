@@ -12,8 +12,17 @@ function normalizeMerchant(value: string, max: number): string {
   const normalized = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
   return (normalized || 'LOJA').slice(0, max);
 }
+function normalizePixKey(value: string): string {
+  const key = value.trim();
+  // CPF/CNPJ keys are represented by their digits only in the Pix BR Code.
+  if (/^[\d.\-/\s]+$/.test(key)) {
+    const digits = key.replace(/\D/g, '');
+    if (digits.length === 11 || digits.length === 14) return digits;
+  }
+  return key;
+}
 export function buildPixPayload(input: { key: string; merchantName: string; merchantCity: string; amount: string; txid: string }): string {
-  const key = input.key.trim();
+  const key = normalizePixKey(input.key);
   const amount = Number(input.amount);
   if (!key || key.length > 77 || !Number.isFinite(amount) || amount <= 0) throw new Error('Dados Pix inválidos.');
   const merchantAccount = tlv('00', 'BR.GOV.BCB.PIX') + tlv('01', key);

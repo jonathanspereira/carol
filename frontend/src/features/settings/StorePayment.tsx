@@ -22,8 +22,16 @@ const PAYMENT_OPTIONS = [
 
 interface CardFeeRow { id: string; method: string; cardType: string; installments: number; percentageFee: string; fixedFee: string; active: boolean; }
 
-
 interface Coupon { id: string; code: string; name?: string | null; type: 'VALUE' | 'PERCENT'; value: string; active: boolean; expiresAt?: string | null; }
+
+function normalizePixKeyForSave(value: string): string {
+  const key = value.trim();
+  if (/^[\d.\-/\s]+$/.test(key)) {
+    const digits = key.replace(/\D/g, '');
+    if (digits.length === 11 || digits.length === 14) return digits;
+  }
+  return key;
+}
 
 function CouponManager() {
   const qc = useQueryClient(); const { success, error } = useToast(); const { hasPermission } = useAuth(); const canManageCoupons = hasPermission('pricing.manage');
@@ -55,7 +63,7 @@ export function StorePayment() {
   const save = useMutation({ mutationFn: (payload: Record<string, unknown>) => api.patch('/settings', payload), onSuccess: () => { success('Pagamento salvo!'); setValidationError(null); qc.invalidateQueries({ queryKey: ['settings'] }); }, onError: (e) => error(e instanceof Error ? e.message : 'Erro ao salvar pagamento') });
   const toggle = (m: string) => setMethods((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
 
-  const onSubmit = (e: React.FormEvent) => { e.preventDefault(); if (!methods.length) { setValidationError('Selecione ao menos uma forma de pagamento.'); return; } setValidationError(null); if (methods.includes('PIX') && (!pixKey.trim() || !pixMerchantName.trim() || !pixMerchantCity.trim())) { setValidationError('Para receber Pix pelo cardápio, informe a chave, o nome do titular e a cidade.'); return; } save.mutate({ paymentMethodsJson: methods, pixKey: pixKey.trim() || null, pixMerchantName: pixMerchantName.trim() || null, pixMerchantCity: pixMerchantCity.trim() || null }); };
+  const onSubmit = (e: React.FormEvent) => { e.preventDefault(); if (!methods.length) { setValidationError('Selecione ao menos uma forma de pagamento.'); return; } setValidationError(null); if (methods.includes('PIX') && (!pixKey.trim() || !pixMerchantName.trim() || !pixMerchantCity.trim())) { setValidationError('Para receber Pix pelo cardápio, informe a chave, o nome do titular e a cidade.'); return; } save.mutate({ paymentMethodsJson: methods, pixKey: normalizePixKeyForSave(pixKey) || null, pixMerchantName: pixMerchantName.trim() || null, pixMerchantCity: pixMerchantCity.trim() || null }); };
 
   const saveFeeRow = async (row: CardFeeRow) => { const d = feeDrafts[row.id]; if (!d) return; const percentageFee = Number(d.percentageFee.replace(',', '.')) || 0; const fixedFee = Number(d.fixedFee.replace(',', '.')) || 0; if (percentageFee < 0 || fixedFee < 0) { error('Taxas não podem ser negativas.'); return; } try { await api.put('/settings/card-fees', { id: row.id, method: row.method, cardType: row.cardType, installments: row.installments, percentageFee, fixedFee, active: d.active }); success('Taxa salva!'); qc.invalidateQueries({ queryKey: ['card-fees'] }); } catch (e) { error(e instanceof Error ? e.message : 'Erro ao salvar taxa'); } };
 
@@ -72,10 +80,10 @@ export function StorePayment() {
     <Card title="Recebimento via Pix no cardápio">
       <div className="space-y-3">
         <p className="text-xs text-ink-muted">Esses dados serão usados para gerar um QR Code com o valor exato de cada pedido. O pagamento continuará pendente até a loja confirmar o recebimento.</p>
-        <Input label="Chave Pix" value={pixKey} onChange={(e) => setPixKey(e.target.value)} disabled={!canManage} placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" maxLength={77} />
-        <Input label="Nome do titular" value={pixMerchantName} onChange={(e) => setPixMerchantName(e.target.value)} disabled={!canManage} placeholder="Nome que aparece no banco" maxLength={25} />
-        <Input label="Cidade" value={pixMerchantCity} onChange={(e) => setPixMerchantCity(e.target.value)} disabled={!canManage} placeholder="Ex.: CAMARAGIBE" maxLength={15} />
-        <p className="text-xs text-ink-muted">A chave Pix só será enviada à tela de acompanhamento de pedidos pagos via Pix.</p>
+        <Input label="Chave Pix" value={pixKey} onChange={(e) => setPixKey(e.target.value)} disabled={!canManage} placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" maxLength={77} hint="Se for CPF ou CNPJ, pode informar com pontuação: o sistema remove a formatação ao salvar." />
+        <Input label="Nome do titular no QR Code" value={pixMerchantName} onChange={(e) => setPixMerchantName(e.target.value)} disabled={!canManage} placeholder="Ex.: ANA CAROLINA" maxLength={25} hint={`${pixMerchantName.length}/25 caracteres. O padrão Pix permite no máximo 25; use o nome abreviado que o banco reconhece.`} />
+        <Input label="Cidade no QR Code" value={pixMerchantCity} onChange={(e) => setPixMerchantCity(e.target.value)} disabled={!canManage} placeholder="Ex.: SAO LOURENCO" maxLength={15} hint={`${pixMerchantCity.length}/15 caracteres. O padrão Pix permite no máximo 15; use uma abreviação da cidade se necessário.`} />
+        <p className="text-xs text-ink-muted">A chave Pix só será enviada à tela de acompanhamento de pedidos pagos via Pix. Confira se o nome e a cidade correspondem aos dados reconhecidos pelo banco recebedor.</p>
       </div>
     </Card>
     <Card title="Taxas de cartão (configuração existente)">
