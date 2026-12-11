@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -17,6 +19,12 @@ export function OrderForm({ onSubmit, submitting, onCancel }: { onSubmit: (d: Re
   const [customerId, setCustomerId] = useState('');
   const [orderType, setOrderType] = useState<'PICKUP' | 'DELIVERY'>('PICKUP');
   const [deliveryFee, setDeliveryFee] = useState(0);
+  const [condominium, setCondominium] = useState('');
+  const [unit, setUnit] = useState('');
+  const { data: storeSettings } = useQuery({ queryKey: ['settings'], queryFn: () => api.get<{ deliveryAreasJson?: unknown }>('/settings') });
+  const condominiums = Array.isArray(storeSettings?.deliveryAreasJson)
+    ? storeSettings.deliveryAreasJson.map((area) => String((area as { name?: unknown }).name ?? '').trim()).filter(Boolean)
+    : [];
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<OrderItemDraft[]>([{ productId: '', quantity: 1 }]);
   // order-LEVEL discount (not per item), separated from items
@@ -36,9 +44,12 @@ export function OrderForm({ onSubmit, submitting, onCancel }: { onSubmit: (d: Re
   const submit = () => {
     if (!customerId) { setError('Cliente é obrigatório.'); return; }
     if (!valid.length) { setError('Adicione ao menos um item.'); return; }
+    if (orderType === 'DELIVERY' && !condominium.trim()) { setError('Selecione ou informe o condomínio.'); return; }
+    if (orderType === 'DELIVERY' && !unit.trim()) { setError('Informe a unidade (apartamento ou casa).'); return; }
     setError(null);
     onSubmit({
       customerId, orderType, deliveryFee, notes,
+      ...(orderType === 'DELIVERY' ? { deliveryAddress: { street: 'Condomínio', neighborhood: condominium.trim(), number: unit.trim() } } : {}),
       orderDiscount, orderDiscountType,
       couponCode: couponCode.trim() || undefined,
       items: valid.map((i) => ({ productId: i.productId, quantity: i.quantity })),
@@ -52,7 +63,14 @@ export function OrderForm({ onSubmit, submitting, onCancel }: { onSubmit: (d: Re
         <Card title="Cliente e tipo"><div className="grid gap-3 sm:grid-cols-2">
           <CustomerSelector value={customerId} onChange={(id) => { setCustomerId(id); setError(null); }} />
           <Select label="Tipo" value={orderType} onChange={(e) => setOrderType(e.target.value as 'PICKUP' | 'DELIVERY')} options={[{ value: 'PICKUP', label: 'Retirada' }, { value: 'DELIVERY', label: 'Entrega' }]} />
-        </div></Card>
+        </div>
+          {orderType === 'DELIVERY' && <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {condominiums.length > 0
+              ? <Select label="Condomínio *" value={condominium} onChange={(e) => setCondominium(e.target.value)} options={[{ value: '', label: 'Selecione o condomínio' }, ...condominiums.map((name) => ({ value: name, label: name }))]} />
+              : <Input label="Condomínio *" value={condominium} onChange={(e) => setCondominium(e.target.value)} placeholder="Nome do condomínio" />}
+            <Input label="Unidade (apartamento ou casa) *" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="Ex.: Bloco B, apto 204" />
+          </div>}
+        </Card>
 
         <Card title="Itens"><OrderItemsList items={items} onChange={setItems} /></Card>
 
