@@ -15,15 +15,31 @@ function getAudioContext(): AudioContext | null {
 
 function sleep(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
 
-/** Play one short clear chime (not overlapping another); respects autoplay. */
+/** Longer, louder multi-note alert for genuinely new orders; respects autoplay. */
 async function playOneChime(): Promise<boolean> {
   const ctx = getAudioContext(); if (!ctx) return false;
   try {
     if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { return false; } }
     if (ctx.state === 'suspended') return false; // blocked until user interaction
-    const osc = ctx.createOscillator(); const gain = ctx.createGain(); osc.type = 'sine'; osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(0.85, ctx.currentTime + 0.02); gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.55);
-    osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.6); return true;
+    const notes = [784, 988, 1175, 988, 1175, 1568];
+    const noteDuration = 0.32;
+    const noteGap = 0.07;
+    const startAt = ctx.currentTime;
+    notes.forEach((frequency, index) => {
+      const start = startAt + index * (noteDuration + noteGap);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.95, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + noteDuration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + noteDuration + 0.01);
+    });
+    return true;
   } catch { return false; }
 }
 
