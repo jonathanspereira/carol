@@ -75,12 +75,12 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
       <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-subtle"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)} · {formatDateTime(order.createdAt)}</div>
       <p className="mt-2 truncate text-xs font-medium text-ink">{order.customer?.name ?? 'Balcão'}</p>
       <p className="flex items-center gap-1 text-[11px] text-ink-muted"><Phone className="h-3 w-3" />{order.customer?.phone ?? '—'}</p>
-      {(condominium || unit) && <div className="mt-1 space-y-0.5 text-[11px] text-ink-muted"><p>Condomínio: <span className="font-medium text-ink">{condominium || '—'}</span></p><p>Unidade: <span className="font-medium text-ink">{unit || '—'}</span></p></div>}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={isPaid ? 'success' : order.paymentStatus === 'REFUNDED' ? 'danger' : 'warning'}>{paymentStatusLabel}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}</div>
+      {(condominium || unit) && <div className="mt-1 space-y-0.5 text-[11px] text-ink-muted"><p>Condomínio: <span className="font-medium text-ink">{condominium || '—'}</span></p><p>Unidade: <span className="font-medium text-ink">{unit || '—'}</span></p></div>}
       {order.status === 'CANCELLED' && order.cancellationReason && <p className="mt-2 text-xs text-danger">Motivo: {order.cancellationReason}</p>}
       <button type="button" className="mt-2 flex items-center gap-1 text-xs text-brand-600 hover:underline" onClick={() => setShowItems((v) => !v)}>
         {showItems ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}{showItems ? 'Ver menos' : 'Ver mais'}
