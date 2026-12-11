@@ -45,7 +45,7 @@ export function ComboCard({ combo, canOrder, onSelect }: ComboCardProps) {
 
           <h3 className="mt-1.5 text-sm font-semibold text-ink">{combo.name}</h3>
           {combo.description && (
-            <p className="mt-1 line-clamp-2 text-xs text-ink-muted">{combo.description}</p>
+            <p className="mt-1 whitespace-pre-line break-words text-xs text-ink-muted">{combo.description}</p>
           )}
 
           <ul className="mt-2 space-y-0.5 text-xs text-ink-muted">

@@ -43,7 +43,7 @@ export function ProductCard({ product, canOrder, onSelect }: ProductCardProps) {
           </div>
 
           {product.description && (
-            <p className="mt-1 line-clamp-2 text-xs text-ink-muted">{product.description}</p>
+            <p className="mt-1 whitespace-pre-line break-words text-xs text-ink-muted">{product.description}</p>
           )}
 
           <div className="mt-3 flex items-baseline gap-2">
