@@ -1,7 +1,6 @@
 'use client';
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, Phone, Truck, Store, Banknote, ChevronDown, ChevronUp, XCircle, Search, ArrowRight, CreditCard, Eye, Wallet, Globe } from 'lucide-react';
+import { Clock, Phone, Truck, Store, Banknote, XCircle, Search, ArrowRight, CreditCard, Eye, Wallet, Globe } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatDateTime } from '@/lib/format';
@@ -31,7 +30,6 @@ function timeAgo(iso: string): string {
 
 export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: { order: KanbanOrder; onAdvance: (orderId: string, next: KanbanStage) => void; onReject: (orderId: string) => void; onReview?: (orderId: string) => void; onPayment?: (orderId: string) => void }) {
   const router = useRouter();
-  const [showItems, setShowItems] = useState(false);
   const stage = stageForStatus(order.status as OrderStatus);
   const next = nextStage(stage);
   const isAnalise = stage === 'EM_ANALISE';
@@ -77,19 +75,15 @@ export function OrderCard({ order, onAdvance, onReject, onReview, onPayment }: {
       <p className="flex items-center gap-1 text-[11px] text-ink-muted"><Phone className="h-3 w-3" />{order.customer?.phone ?? '—'}</p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Badge tone="info"><CreditCard className="mr-1 h-3 w-3" />{paymentLabel}</Badge>
+        <Badge tone={isPaid ? 'success' : order.paymentStatus === 'REFUNDED' ? 'danger' : 'warning'}>{paymentStatusLabel}</Badge>
         {troco > 0 && <Badge tone="success"><Banknote className="mr-1 h-3 w-3" />Troco {formatCurrency(troco)}</Badge>}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5"><Badge tone={isPaid ? 'success' : order.paymentStatus === 'REFUNDED' ? 'danger' : 'warning'}>{paymentStatusLabel}</Badge>{wantsSache !== undefined && <Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge>}</div>
+      {wantsSache !== undefined && <div className="mt-2"><Badge tone={wantsSache ? 'info' : 'neutral'}>Sachê: {wantsSache ? 'Sim' : 'Não'}</Badge></div>}
       {(condominium || unit) && <div className="mt-1 space-y-0.5 text-[11px] text-ink-muted"><p>Condomínio: <span className="font-medium text-ink">{condominium || '—'}</span></p><p>Unidade: <span className="font-medium text-ink">{unit || '—'}</span></p></div>}
       {order.status === 'CANCELLED' && order.cancellationReason && <p className="mt-2 text-xs text-danger">Motivo: {order.cancellationReason}</p>}
-      <button type="button" className="mt-2 flex items-center gap-1 text-xs text-brand-600 hover:underline" onClick={() => setShowItems((v) => !v)}>
-        {showItems ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}{showItems ? 'Ver menos' : 'Ver mais'}
-      </button>
-      {showItems && (
-        <ul className="mt-1 space-y-1 border-t border-line pt-2 text-xs">
-          {items.length === 0 ? <li className="text-ink-subtle">Sem itens.</li> : items.map((i) => <li key={i.id} className="flex justify-between gap-2"><span>{i.quantity}× {i.name}</span><span className="text-ink-muted">{formatCurrency(i.total)}</span></li>)}
-        </ul>
-      )}
+      <ul className="mt-2 space-y-1 border-t border-line pt-2 text-xs">
+        {items.length === 0 ? <li className="text-ink-subtle">Sem itens.</li> : items.map((i) => <li key={i.id} className="flex justify-between gap-2"><span>{i.quantity}× {i.name}</span><span className="shrink-0 text-ink-muted">{formatCurrency(i.total)}</span></li>)}
+      </ul>
       <div className="mt-3 flex items-center gap-2">
         {isAnalise ? (
           <Button size="sm" variant="outline" icon={<Search className="h-3 w-3" />} onClick={() => onReview?.(order.id)} aria-label="Revisar" title="Revisar" />
