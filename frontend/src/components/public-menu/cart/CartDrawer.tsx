@@ -15,6 +15,7 @@ interface CartDrawerProps {
   quote: PublicQuoteResponse | null;
   quoteLoading: boolean;
   quoteError: string | null;
+  deliveryFeePending: boolean;
   acceptingOrders: boolean;
   onQuantityChange: (cartItemId: string, qty: number) => void;
   onEditItem: (item: PublicCartItem) => void;
@@ -32,6 +33,7 @@ export function CartDrawer({
   quote,
   quoteLoading,
   quoteError,
+  deliveryFeePending,
   acceptingOrders,
   onQuantityChange,
   onEditItem,
@@ -45,7 +47,7 @@ export function CartDrawer({
     ? Number(quote.subtotal) + Number(quote.additionsTotal)
     : items.reduce((a, i) => a + (Number(i.estimatedTotal) || 0), 0);
   const meetsMin = quote ? quote.meetsMinimumOrder : subtotalNum >= minOrder;
-  const deliveryFee = quote ? Number(quote.deliveryFee) : orderType === 'DELIVERY' ? Number(company.deliveryFee) || 0 : 0;
+  const deliveryFee = quote ? Number(quote.deliveryFee) : deliveryFeePending ? 0 : orderType === 'DELIVERY' ? Number(company.deliveryFee) || 0 : 0;
   const total = quote ? Number(quote.total) : subtotalNum + deliveryFee;
 
   const canCheckout =
@@ -161,7 +163,7 @@ export function CartDrawer({
             </div>
             <div className="flex justify-between text-ink-muted">
               <span>Taxa de entrega ({orderType === 'DELIVERY' ? 'Entrega' : 'Retirada'})</span>
-              <span>{deliveryFee === 0 ? 'Grátis' : formatCurrency(deliveryFee)}</span>
+              <span>{deliveryFeePending ? 'Definida no checkout' : deliveryFee === 0 ? 'Grátis' : formatCurrency(deliveryFee)}</span>
             </div>
             <div className="flex justify-between border-t border-line pt-2 text-base font-bold text-ink">
               <span>Total estimado</span>

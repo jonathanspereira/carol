@@ -77,6 +77,11 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
     if (!menu || cart.items.length === 0 || cart.hasUnavailableItems) {
       setQuote(null); setQuoteError(null); setQuoteLoading(false); return;
     }
+    // A delivery quote for condominium-based stores is only possible after
+    // the customer selects the condominium in checkout.
+    if (orderType === 'DELIVERY' && menu.company.deliveryCondominiums.length > 0 && !checkoutNeighborhood.trim()) {
+      setQuote(null); setQuoteError(null); setQuoteLoading(false); return;
+    }
     let cancelled = false;
     setQuoteLoading(true);
     const timeout = setTimeout(() => {
@@ -326,6 +331,7 @@ export function PublicMenuView({ slug, initialMenu }: PublicMenuViewProps) {
         quote={quote}
         quoteLoading={quoteLoading}
         quoteError={quoteError}
+        deliveryFeePending={orderType === 'DELIVERY' && menu.company.deliveryCondominiums.length > 0 && !checkoutNeighborhood.trim()}
         acceptingOrders={canOrder}
         onQuantityChange={cart.setQuantity}
         onEditItem={handleEditCartItem}

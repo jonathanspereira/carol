@@ -113,7 +113,7 @@ export function CheckoutDrawer({
   const total = quote
     ? Number(quote.total)
     : items.reduce((a, i) => a + (Number(i.estimatedTotal) || 0), 0) +
-      (orderType === 'DELIVERY' ? Number(company.deliveryFee) || 0 : 0);
+      (orderType === 'DELIVERY' && !(company.deliveryCondominiums.length > 0 && !neighborhood.trim()) ? Number(company.deliveryFee) || 0 : 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -398,9 +398,10 @@ export function CheckoutDrawer({
             <span>Taxa de entrega</span>
             <span>
               {formatCurrency(
-                quote ? quote.deliveryFee : orderType === 'DELIVERY' ? company.deliveryFee : 0,
+                quote ? quote.deliveryFee : orderType === 'DELIVERY' && company.deliveryCondominiums.length > 0 && !neighborhood.trim() ? 0 : orderType === 'DELIVERY' ? company.deliveryFee : 0,
               )}
             </span>
+            {!quote && orderType === 'DELIVERY' && company.deliveryCondominiums.length > 0 && !neighborhood.trim() && <span className="text-xs text-ink-muted">Selecione o condomínio para calcular a taxa.</span>}
           </div>
           <div className="flex justify-between border-t border-line pt-2 text-base font-bold text-ink">
             <span>Total</span>
