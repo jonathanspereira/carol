@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Tabs } from '@/components/ui/Tabs';
 import { Input } from '@/components/ui/Input';
@@ -379,6 +379,7 @@ function RecipeEditor({
   const [yieldQuantity, setYieldQuantity] = useState('1');
   const [packagingCost, setPackagingCost] = useState('0');
   const [items, setItems] = useState<Array<{ ingredientId: string; quantity: string; unit: string; wasteFactorPercent: string }>>([]);
+  const [ingredientSearch, setIngredientSearch] = useState('');
   const { data: ingredients = [] } = useQuery({
     queryKey: ['ingredients'],
     queryFn: () => api.get<IngredientOption[]>('/ingredients'),
@@ -415,22 +416,50 @@ function RecipeEditor({
         <Input label="Rendimento da receita" type="number" min="0.001" step="0.001" value={yieldQuantity} onChange={(e) => setYieldQuantity(e.target.value)} />
         {!hideCosts && <Input label="Embalagem (R$)" type="number" min="0" step="0.01" value={packagingCost} onChange={(e) => setPackagingCost(e.target.value)} />}
       </div>
-      <div className="space-y-2">
-        <div className="flex items-center justify-between"><p className="text-sm font-semibold">Insumos da ficha técnica</p><Button size="sm" variant="outline" onClick={() => setItems((current) => [...current, { ingredientId: '', quantity: '1', unit: 'unit', wasteFactorPercent: '0' }])}>+ Adicionar insumo</Button></div>
-        {items.length === 0 && <p className="rounded-md bg-surface-muted p-3 text-xs text-ink-muted">Nenhum insumo adicionado. Inclua os ingredientes e quantidades utilizados na receita.</p>}
-        {items.map((item, index) => {
-          const selectedIngredient = ingredients.find((ingredient) => ingredient.id === item.ingredientId);
-          return <div key={index} className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(90px,1fr)_minmax(90px,1fr)_minmax(90px,1fr)_auto] sm:items-end">
-            <Select label="Insumo" value={item.ingredientId} onChange={(e) => {
-              const ingredient = ingredients.find((entry) => entry.id === e.target.value);
-              setItems((current) => current.map((row, i) => i === index ? { ...row, ingredientId: e.target.value, unit: ingredient?.baseUnit ?? row.unit } : row));
-            }} options={[{ value: '', label: 'Selecione um insumo' }, ...ingredients.map((ingredient) => ({ value: ingredient.id, label: ingredient.name + ' (' + ingredient.baseUnit + ')' }))]} />
-            <Input label="Quantidade" type="number" min="0" step="0.001" value={item.quantity} onChange={(e) => setItems((current) => current.map((row, i) => i === index ? { ...row, quantity: e.target.value } : row))} />
-            <div><label className="mb-1 block text-xs font-medium">Unidade base</label><p className="h-10 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm">{selectedIngredient?.baseUnit ?? item.unit}</p></div>
-            <Input label="Perda (%)" type="number" min="0" step="0.1" value={item.wasteFactorPercent} onChange={(e) => setItems((current) => current.map((row, i) => i === index ? { ...row, wasteFactorPercent: e.target.value } : row))} />
-            <Button size="sm" variant="outline" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remover</Button>
-          </div>;
-        })}
+      <div className="space-y-3">
+        <p className="text-sm font-semibold">Insumos da ficha técnica</p>
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <Input label="Buscar insumo pelo nome" placeholder="Digite o nome do insumo..." value={ingredientSearch} onChange={(e) => setIngredientSearch(e.target.value)} />
+          </div>
+          <Button type="button" size="sm" variant="outline" disabled={!ingredientSearch.trim() || !ingredients.some((ingredient) => ingredient.name.toLocaleLowerCase('pt-BR').includes(ingredientSearch.trim().toLocaleLowerCase('pt-BR')) && !items.some((item) => item.ingredientId === ingredient.id))} onClick={() => {
+            const match = ingredients.find((ingredient) => ingredient.name.toLocaleLowerCase('pt-BR').includes(ingredientSearch.trim().toLocaleLowerCase('pt-BR')) && !items.some((item) => item.ingredientId === ingredient.id));
+            if (!match) return;
+            setItems((current) => [...current, { ingredientId: match.id, quantity: '1', unit: match.baseUnit, wasteFactorPercent: '0' }]);
+            setIngredientSearch('');
+          }}><Plus className="mr-1 h-4 w-4" />Adicionar</Button>
+        </div>
+        {ingredientSearch.trim() && (
+          <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-line p-2">
+            {ingredients.filter((ingredient) => ingredient.name.toLocaleLowerCase('pt-BR').includes(ingredientSearch.trim().toLocaleLowerCase('pt-BR')) && !items.some((item) => item.ingredientId === ingredient.id)).slice(0, 8).map((ingredient) => (
+              <div key={ingredient.id} className="flex items-center justify-between gap-2 rounded px-2 py-1.5 text-sm hover:bg-surface-muted">
+                <span>{ingredient.name} <span className="text-xs text-ink-muted">({ingredient.baseUnit})</span></span>
+                <Button type="button" size="sm" variant="outline" onClick={() => {
+                  setItems((current) => [...current, { ingredientId: ingredient.id, quantity: '1', unit: ingredient.baseUnit, wasteFactorPercent: '0' }]);
+                  setIngredientSearch('');
+                }}><Plus className="h-4 w-4" /></Button>
+              </div>
+            ))}
+            {ingredients.filter((ingredient) => ingredient.name.toLocaleLowerCase('pt-BR').includes(ingredientSearch.trim().toLocaleLowerCase('pt-BR')) && !items.some((item) => item.ingredientId === ingredient.id)).length === 0 && <p className="px-2 py-1 text-xs text-ink-muted">Nenhum insumo disponível com esse nome.</p>}
+          </div>
+        )}
+        {items.length === 0 ? <p className="rounded-md bg-surface-muted p-3 text-xs text-ink-muted">Nenhum insumo adicionado. Busque pelo nome e clique no + para incluir.</p> : (
+          <div className="space-y-2">
+            {items.map((item, index) => {
+              const selectedIngredient = ingredients.find((ingredient) => ingredient.id === item.ingredientId);
+              const quantity = Number(item.quantity) || 0;
+              const waste = Number(item.wasteFactorPercent) || 0;
+              const proportionalCost = selectedIngredient ? quantity * Number(selectedIngredient.averageCost || 0) * (1 + waste / 100) : 0;
+              return <div key={index} className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(90px,1fr)_minmax(90px,1fr)_minmax(110px,1fr)_auto] sm:items-end">
+                <div className="min-w-0"><p className="text-sm font-medium">{selectedIngredient?.name ?? 'Insumo não encontrado'}</p><p className="text-xs text-ink-muted">Custo médio: {formatCurrency(Number(selectedIngredient?.averageCost ?? 0))} / {selectedIngredient?.baseUnit ?? item.unit}</p></div>
+                <Input label="Quantidade" type="number" min="0" step="0.001" value={item.quantity} onChange={(e) => setItems((current) => current.map((row, i) => i === index ? { ...row, quantity: e.target.value } : row))} />
+                <div><label className="mb-1 block text-xs font-medium">Unidade base</label><p className="h-10 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm">{selectedIngredient?.baseUnit ?? item.unit}</p></div>
+                <div><Input label="Perda (%)" type="number" min="0" step="0.1" value={item.wasteFactorPercent} onChange={(e) => setItems((current) => current.map((row, i) => i === index ? { ...row, wasteFactorPercent: e.target.value } : row))} /><p className="mt-1 text-xs font-semibold text-ink">Custo proporcional: {formatCurrency(proportionalCost)}</p></div>
+                <Button type="button" size="sm" variant="outline" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remover</Button>
+              </div>;
+            })}
+          </div>
+        )}
       </div>
       <Button size="sm" loading={saving} onClick={save}>Salvar ficha técnica</Button>
     </div>
