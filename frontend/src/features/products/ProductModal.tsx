@@ -295,7 +295,7 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                   tabs={[
                     { value: 'ficha', label: 'Ficha técnica' },
                     { value: 'embalagem', label: 'Embalagem' },
-                    { value: 'mao', label: 'Mão de obra' },
+                    { value: 'mao', label: 'Tempo de preparo' },
                   ]}
                 />
               </div>
@@ -312,9 +312,9 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
               )}
               {stage === 'mao' && (
                 <div className="space-y-2">
-                  <Input label="Tempo de preparo (minutos)" type="number" min="0" step="1" value={preparationTimeMinutes} onChange={(e) => setPreparationTimeMinutes(e.target.value)} />
-                  <p className="text-xs text-ink-muted">O custo da mão de obra é calculado pelo pró-labore por hora configurado em Administrar Loja.</p>
-                  <Button size="sm" onClick={() => saveRecipe.mutate(recipePayload(recipe, { preparationTimeMinutes: Number(preparationTimeMinutes), laborCost: 0 }))}>Salvar tempo de preparo</Button>
+                  <Input label="Tempo de preparo (minutos)" type="number" min="0" step="1" placeholder="Ex.: 30" value={preparationTimeMinutes} onChange={(e) => setPreparationTimeMinutes(e.target.value)} />
+                  <p className="text-xs text-ink-muted">Informe somente o tempo gasto para preparar este produto, em minutos. Não informe valores em reais: o CAROL calcula o custo automaticamente usando o pró-labore por hora de Administrar Loja.</p>
+                  <Button size="sm" onClick={() => saveRecipe.mutate(recipePayload(recipe, { preparationTimeMinutes: Number(preparationTimeMinutes), laborCost: 0 }))}>Salvar tempo (minutos)</Button>
                 </div>
               )}
               <div className="mt-4 rounded-md bg-surface-muted p-3 text-sm">
