@@ -35,8 +35,10 @@ export function RetroactiveOrders() {
     setSubmitting(true);
     try {
       const order = await api.post<{ id: string; total: string }>('/orders', { ...orderData, createdAt: orderDate.toISOString(), status: 'COMPLETED' });
-      if (paymentStatus === 'PAID') {
-        await api.post('/payments', { orderId: order.id, method, amount: Number(order.total), confirmed: true, reference: 'RETROACTIVE_ORDER', occurredAt: orderDate.toISOString() });
+      if (paymentStatus !== 'PENDING') {
+        const paymentAmount = paymentStatus === 'PARTIAL' ? enteredPayment : Number(order.total);
+        if (paymentStatus === 'PARTIAL' && paymentAmount >= Number(order.total)) throw new Error('O valor parcial deve ser menor que o total recalculado do pedido. O pedido foi criado, mas o pagamento não foi lançado.');
+        await api.post('/payments', { orderId: order.id, method, amount: paymentAmount, confirmed: true, reference: paymentStatus === 'PARTIAL' ? 'RETROACTIVE_PARTIAL_PAYMENT' : 'RETROACTIVE_ORDER', occurredAt: orderDate.toISOString() });
       }
       success('Pedido retroativo registrado.');
       router.push('/orders');
