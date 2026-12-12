@@ -15,15 +15,15 @@ function getAudioContext(): AudioContext | null {
 
 function sleep(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
 
-/** Longer, louder multi-note alert for genuinely new orders; respects autoplay. */
+/** Short multi-note alert for genuinely new orders; respects autoplay. */
 async function playOneChime(): Promise<boolean> {
   const ctx = getAudioContext(); if (!ctx) return false;
   try {
     if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { return false; } }
     if (ctx.state === 'suspended') return false; // blocked until user interaction
-    const notes = [784, 988, 1175, 988, 1175, 1568];
-    const noteDuration = 0.32;
-    const noteGap = 0.07;
+    const notes = [784, 988, 1175];
+    const noteDuration = 0.16;
+    const noteGap = 0.04;
     const startAt = ctx.currentTime;
     notes.forEach((frequency, index) => {
       const start = startAt + index * (noteDuration + noteGap);
