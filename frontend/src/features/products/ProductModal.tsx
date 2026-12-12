@@ -134,10 +134,12 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   const [supportsHalfAndHalf, setSupportsHalfAndHalf] = useState(false);
   const [allowsAddons, setAllowsAddons] = useState(true);
   const [packaging, setPackaging] = useState('');
+  const [preparationTimeMinutes, setPreparationTimeMinutes] = useState('0');
 
   useEffect(() => {
     if (recipe) {
       setPackaging(String(recipe.packagingCost ?? '0'));
+      setPreparationTimeMinutes(String(recipe.preparationTimeMinutes ?? 0));
     }
   }, [recipe]);
 
@@ -366,7 +368,6 @@ function RecipeEditor({
   hideCosts?: boolean;
 }) {
   const [yieldQuantity, setYieldQuantity] = useState('1');
-  const [laborCost, setLaborCost] = useState('0');
   const [packagingCost, setPackagingCost] = useState('0');
   const [items, setItems] = useState<Array<{ ingredientId: string; quantity: string; unit: string; wasteFactorPercent: string }>>([]);
   const { data: ingredients = [] } = useQuery({
@@ -376,7 +377,6 @@ function RecipeEditor({
 
   useEffect(() => {
     setYieldQuantity(String(recipe?.yieldQuantity ?? '1'));
-    setLaborCost(String(recipe?.laborCost ?? '0'));
     setPackagingCost(String(recipe?.packagingCost ?? '0'));
     setItems((recipe?.items ?? []).map((item) => ({
       ingredientId: item.ingredientId,
@@ -389,7 +389,7 @@ function RecipeEditor({
   const save = () => onSave({
     yieldQuantity: Number(yieldQuantity),
     yieldUnit: recipe?.yieldUnit ?? 'unit',
-    laborCost: Number(laborCost),
+    laborCost: 0,
     packagingCost: Number(packagingCost),
     indirectCost: Number(recipe?.indirectCost ?? 0),
     items: items.filter((item) => item.ingredientId && Number(item.quantity) > 0).map((item) => ({
@@ -404,7 +404,6 @@ function RecipeEditor({
     <div className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <Input label="Rendimento da receita" type="number" min="0.001" step="0.001" value={yieldQuantity} onChange={(e) => setYieldQuantity(e.target.value)} />
-        {!hideCosts && <Input label="Mão de obra (R$)" type="number" min="0" step="0.01" value={laborCost} onChange={(e) => setLaborCost(e.target.value)} />}
         {!hideCosts && <Input label="Embalagem (R$)" type="number" min="0" step="0.01" value={packagingCost} onChange={(e) => setPackagingCost(e.target.value)} />}
       </div>
       <div className="space-y-2">
