@@ -116,8 +116,9 @@ class ProductsController {
     if (dto.categoryId) {
       await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, type: 'PRODUCT', deletedAt: null } });
     }
+    const lastProduct = await this.prisma.product.findFirst({ where: { companyId, deletedAt: null }, orderBy: { sortOrder: 'desc' }, select: { sortOrder: true } });
     const product = await this.prisma.product.create({
-      data: { companyId, ...dto, channelPrices: dto.channelPrices as never, salePrice: dto.salePrice, costPrice: dto.costPrice ?? 0 },
+      data: { companyId, ...dto, sortOrder: (lastProduct?.sortOrder ?? -1) + 1, channelPrices: dto.channelPrices as never, salePrice: dto.salePrice, costPrice: dto.costPrice ?? 0 },
     });
     await this.products.recomputeCost(companyId, product.id);
     return this.prisma.product.findUniqueOrThrow({ where: { id: product.id } });
