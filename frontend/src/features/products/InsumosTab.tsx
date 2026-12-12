@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, ShoppingBag } from 'lucide-react';
+import { Plus, Search, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -39,6 +39,8 @@ export function InsumosTab() {
   const [purchaseTotal, setPurchaseTotal] = useState('');
   const [supplier, setSupplier] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [searchName, setSearchName] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: () => api.get<{id:string;name:string;active:boolean}[]>('/categories?type=INGREDIENT') });
 
   const { data = [], isLoading, isError } = useQuery({
@@ -47,6 +49,11 @@ export function InsumosTab() {
   });
 
   const selectedIngredient = selected ? data.find((item) => item.id === selected.id) ?? selected : null;
+  const filteredIngredients = data.filter((item) => {
+    const matchesName = item.name.toLocaleLowerCase('pt-BR').includes(searchName.trim().toLocaleLowerCase('pt-BR'));
+    const matchesCategory = !categoryFilter || item.categoryId === categoryFilter;
+    return matchesName && matchesCategory;
+  });
 
   const reset = () => {
     setMode(null); setSelected(null); setName(''); setBaseUnit('g'); setPurchaseUnit('kg');
@@ -75,7 +82,12 @@ export function InsumosTab() {
       <Button size="sm" variant="outline" onClick={() => setMode('purchase')} disabled={!data.length} icon={<ShoppingBag className="h-4 w-4" />}>Registrar compra</Button>
       <Button size="sm" onClick={() => setMode('create')} icon={<Plus className="h-4 w-4" />}>Novo insumo</Button>
     </div>
-    {!data.length ? <EmptyState title="Nenhum insumo cadastrado" description="Cadastre os ingredientes e matérias-primas usados nas fichas técnicas." /> : <DataTable rowKey={(i) => i.id} data={data} columns={[
+    {!data.length ? <EmptyState title="Nenhum insumo cadastrado" description="Cadastre os ingredientes e matérias-primas usados nas fichas técnicas." /> : <>
+      <div className="mb-3 grid gap-3 sm:grid-cols-2">
+        <Input label="Buscar insumo" value={searchName} onChange={(e) => setSearchName(e.target.value)} placeholder="Digite o nome do insumo..." />
+        <Select label="Filtrar por categoria" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} options={[{ value: '', label: 'Todas as categorias' }, ...categories.filter(c => c.active).map(c => ({ value: c.id, label: c.name }))]} />
+      </div>
+      {filteredIngredients.length === 0 ? <EmptyState title="Nenhum insumo encontrado" description="Tente alterar o nome ou a categoria selecionada." /> : <DataTable rowKey={(i) => i.id} data={filteredIngredients} columns={[
       { key: 'name', header: 'Insumo' },
       { key: 'category', header: 'Categoria', render: (i) => <Select value={i.categoryId ?? ''} onChange={(e) => updateCategory.mutate({id:i.id, categoryId:e.target.value})} options={[{value:'',label:'Sem categoria'}, ...categories.filter(c=>c.active).map(c=>({value:c.id,label:c.name}))]} /> },
       { key: 'baseUnit', header: 'Unidade base' },
@@ -84,6 +96,7 @@ export function InsumosTab() {
       { key: 'stock', header: 'Estoque', render: (i) => `${formatNumber(i.inventory?.currentQuantity ?? 0)} ${i.baseUnit}` },
       { key: 'action', header: 'Ação', render: (i) => <Button size="sm" variant="outline" onClick={() => { setSelected(i); setMode('purchase'); }}>Comprar</Button> },
     ]} />}
+    </>}
     <Modal open={mode === 'create'} onClose={reset} title="Cadastrar insumo" className="max-w-lg">
       <div className="space-y-3">
         <Input label="Nome do insumo" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Mussarela" />
