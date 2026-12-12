@@ -29,7 +29,7 @@ interface Ingredient {
 export function InsumosTab() {
   const qc = useQueryClient();
   const { success, error } = useToast();
-  const [mode, setMode] = useState<'create' | 'purchase' | null>(null);
+  const [mode, setMode] = useState<'create' | 'purchase' | 'edit' | null>(null);
   const [selected, setSelected] = useState<Ingredient | null>(null);
   const [name, setName] = useState('');
   const [baseUnit, setBaseUnit] = useState('g');
@@ -42,6 +42,9 @@ export function InsumosTab() {
   const [searchName, setSearchName] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [purchaseSearch, setPurchaseSearch] = useState('');
+  const [editBaseUnit, setEditBaseUnit] = useState('');
+  const [editPurchaseUnit, setEditPurchaseUnit] = useState('');
+  const [editConversionFactor, setEditConversionFactor] = useState('1');
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: () => api.get<{id:string;name:string;active:boolean}[]>('/categories?type=INGREDIENT') });
 
   const { data = [], isLoading, isError } = useQuery({
@@ -67,6 +70,11 @@ export function InsumosTab() {
     onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível cadastrar o insumo'),
   });
   const updateCategory = useMutation({ mutationFn: ({id, categoryId}: {id:string; categoryId:string}) => api.patch(`/ingredients/${id}`, { categoryId: categoryId || null }), onSuccess: () => { success('Categoria do insumo atualizada'); qc.invalidateQueries({ queryKey: ['ingredients'] }); }, onError: (e) => error(e instanceof Error ? e.message : 'Erro ao atualizar categoria') });
+  const updateMeasurement = useMutation({
+    mutationFn: () => selected ? api.patch(`/ingredients/${selected.id}`, { baseUnit: editBaseUnit.trim(), purchaseUnit: editPurchaseUnit.trim() || null, conversionFactor: Number(editConversionFactor) }) : Promise.reject(new Error('Selecione um insumo')),
+    onSuccess: () => { success('Unidade de medida atualizada'); qc.invalidateQueries({ queryKey: ['ingredients'] }); reset(); },
+    onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível atualizar a unidade de medida'),
+  });
   const registerPurchase = useMutation({
     mutationFn: () => selectedIngredient ? api.post(`/ingredients/${selectedIngredient.id}/purchases`, {
       quantity: Number(quantity), unit: selectedIngredient.purchaseUnit || selectedIngredient.baseUnit,
@@ -96,7 +104,7 @@ export function InsumosTab() {
       { key: 'purchaseUnit', header: 'Unidade de compra', render: (i) => i.purchaseUnit || i.baseUnit },
       { key: 'averageCost', header: 'Custo médio / unidade base', render: (i) => formatUnitCost(i.averageCost) },
       { key: 'stock', header: 'Estoque', render: (i) => `${formatNumber(i.inventory?.currentQuantity ?? 0)} ${i.baseUnit}` },
-      { key: 'action', header: 'Ação', render: (i) => <Button size="sm" variant="outline" onClick={() => { setSelected(i); setMode('purchase'); }}>Comprar</Button> },
+      { key: 'action', header: 'Ação', render: (i) => <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => { setSelected(i); setEditBaseUnit(i.baseUnit); setEditPurchaseUnit(i.purchaseUnit || i.baseUnit); setEditConversionFactor(String(i.conversionFactor ?? 1)); setMode('edit'); }}>Unidade</Button><Button size="sm" variant="outline" onClick={() => { setSelected(i); setMode('purchase'); }}>Comprar</Button></div> },
     ]} />}
     </>}
     <Modal open={mode === 'create'} onClose={reset} title="Cadastrar insumo" className="max-w-lg">
@@ -110,6 +118,15 @@ export function InsumosTab() {
         </div>
         <p className="text-xs text-ink-muted">Exemplo: 1 kg = 1.000 g. Informe quantas unidades base existem em uma unidade de compra.</p>
         <div className="flex justify-end gap-2"><Button variant="outline" onClick={reset}>Cancelar</Button><Button loading={createIngredient.isPending} disabled={!name.trim() || !baseUnit.trim()} onClick={() => createIngredient.mutate()}>Salvar insumo</Button></div>
+      </div>
+    </Modal>
+    <Modal open={mode === 'edit'} onClose={reset} title={selected ? `Alterar unidade · ${selected.name}` : 'Alterar unidade'} className="max-w-lg">
+      <div className="space-y-3">
+        <Input label="Unidade base (g, ml, un)" value={editBaseUnit} onChange={(e) => setEditBaseUnit(e.target.value)} />
+        <Input label="Unidade de compra (kg, L, pacote)" value={editPurchaseUnit} onChange={(e) => setEditPurchaseUnit(e.target.value)} />
+        <Input label="Conversão para unidade base" type="number" min="0.000001" step="0.001" value={editConversionFactor} onChange={(e) => setEditConversionFactor(e.target.value)} />
+        <p className="text-xs text-ink-muted">Exemplo: unidade base g e unidade de compra kg: 1 kg = 1.000 g. A alteração da unidade base só é permitida quando o insumo não possui estoque nem está vinculado a uma ficha técnica. Nesse caso, altere somente a unidade de compra e a conversão.</p>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={reset}>Cancelar</Button><Button loading={updateMeasurement.isPending} disabled={!editBaseUnit.trim() || !editPurchaseUnit.trim() || Number(editConversionFactor) <= 0} onClick={() => updateMeasurement.mutate()}>Salvar alterações</Button></div>
       </div>
     </Modal>
     <Modal open={mode === 'purchase'} onClose={reset} title={selectedIngredient ? `Registrar compra · ${selectedIngredient.name}` : 'Registrar compra'} className="max-w-lg">
