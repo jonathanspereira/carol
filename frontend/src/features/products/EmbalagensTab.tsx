@@ -32,9 +32,9 @@ export function EmbalagensTab() {
   const [mode, setMode] = useState<'create' | 'purchase' | 'edit' | null>(null);
   const [selected, setSelected] = useState<Ingredient | null>(null);
   const [name, setName] = useState('');
-  const [baseUnit, setBaseUnit] = useState('g');
-  const [purchaseUnit, setPurchaseUnit] = useState('kg');
-  const [conversionFactor, setConversionFactor] = useState('1000');
+  const [baseUnit, setBaseUnit] = useState('un');
+  const [purchaseUnit, setPurchaseUnit] = useState('un');
+  const [conversionFactor, setConversionFactor] = useState('1');
   const [quantity, setQuantity] = useState('');
   const [purchaseTotal, setPurchaseTotal] = useState('');
   const [supplier, setSupplier] = useState('');
@@ -65,8 +65,8 @@ export function EmbalagensTab() {
   });
 
   const reset = () => {
-    setMode(null); setSelected(null); setName(''); setBaseUnit('g'); setPurchaseUnit('kg');
-    setConversionFactor('1000'); setQuantity(''); setPurchaseTotal(''); setSupplier(''); setCategoryId(''); setPurchaseSearch('');
+    setMode(null); setSelected(null); setName(''); setBaseUnit('un'); setPurchaseUnit('un');
+    setConversionFactor('1'); setQuantity(''); setPurchaseTotal(''); setSupplier(''); setCategoryId(''); setPurchaseSearch('');
   };
   const createIngredient = useMutation({
     mutationFn: () => api.post('/ingredients', { name: name.trim(), baseUnit, purchaseUnit, conversionFactor: Number(conversionFactor) || 1, categoryId: packagingCategory?.id || categoryId || null }),
@@ -102,15 +102,15 @@ export function EmbalagensTab() {
 
   return <>
     <div className="mb-3 flex flex-wrap justify-end gap-2">
-      <Button size="sm" variant="outline" onClick={() => setMode('purchase')} disabled={!data.length} icon={<ShoppingBag className="h-4 w-4" />}>Registrar compra</Button>
+      <Button size="sm" variant="outline" onClick={() => setMode('purchase')} disabled={!packagingData.length} icon={<ShoppingBag className="h-4 w-4" />}>Registrar compra</Button>
       <Button size="sm" onClick={() => setMode('create')} icon={<Plus className="h-4 w-4" />}>Nova embalagem</Button>
     </div>
     {!packagingCategory ? <EmptyState title="Categoria de embalagens não encontrada" description="Cadastre a categoria 'Embalagens e Descartáveis' entre as categorias de insumos para começar." /> : !packagingData.length ? <EmptyState title="Nenhuma embalagem cadastrada" description="Cadastre caixas, sacolas, potes e outros materiais nesta categoria." /> : <>
       <div className="mb-3 grid gap-3 sm:grid-cols-2">
-        <Input label="Buscar embalagem" value={searchName} onChange={(e) => setSearchName(e.target.value)} placeholder="Digite o nome do insumo..." />
+        <Input label="Buscar embalagem" value={searchName} onChange={(e) => setSearchName(e.target.value)} placeholder="Digite o nome da embalagem..." />
         <Select label="Filtrar por categoria" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} options={[{ value: '', label: 'Todas as categorias' }, ...categories.filter(c => c.active && c.id === packagingCategory?.id).map(c => ({ value: c.id, label: c.name }))]} />
       </div>
-      {filteredIngredients.length === 0 ? <EmptyState title="Nenhum insumo encontrado" description="Tente alterar o nome ou a categoria selecionada." /> : <DataTable rowKey={(i) => i.id} data={filteredIngredients} columns={[
+      {filteredIngredients.length === 0 ? <EmptyState title="Nenhuma embalagem encontrada" description="Tente alterar o nome ou o filtro selecionado." /> : <DataTable rowKey={(i) => i.id} data={filteredIngredients} columns={[
       { key: 'name', header: 'Insumo' },
       { key: 'category', header: 'Categoria', render: (i) => <Select value={i.categoryId ?? ''} onChange={(e) => updateCategory.mutate({id:i.id, categoryId:e.target.value})} options={[{value:'',label:'Sem categoria'}, ...categories.filter(c=>c.active && c.id === packagingCategory?.id).map(c=>({value:c.id,label:c.name}))]} /> },
       { key: 'baseUnit', header: 'Unidade base' },
