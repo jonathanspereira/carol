@@ -5,7 +5,6 @@ export interface NavChild { href: string; label: string; permission?: string; }
 export interface NavItem { href: string; label: string; icon: LucideIcon; permission?: string; children?: NavChild[]; }
 
 export const NAV_ITEMS: NavItem[] = [
- { href: '/financeiro', label: 'Financeiro', icon: Wallet, permission: 'financial.view' },
   { href: '/orders', label: 'Gestor de Pedidos', icon: ShoppingCart, permission: 'orders.view' },
   { href: '/menu-settings', label: 'Editor de Cardápio', icon: BookOpen, permission: 'settings.view', children: [
     { href: '/menu-settings', label: 'Configurações do editor', permission: 'settings.view' },
