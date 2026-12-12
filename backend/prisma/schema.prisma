@@ -478,6 +478,7 @@ model Product {
   sku                 String?
   barcode             String?
   salePrice           Decimal   @db.Decimal(14, 2)
+  sortOrder           Int       @default(0)
   channelPrices       Json? // DELIVERY, PICKUP, IFOOD, FOOD_99, KEETA
   costPrice           Decimal   @default(0) @db.Decimal(14, 4)
   // computed cost breakdown (cached, refreshed by ProductCostService)
