@@ -41,6 +41,7 @@ export function InsumosTab() {
   const [categoryId, setCategoryId] = useState('');
   const [searchName, setSearchName] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [purchaseSearch, setPurchaseSearch] = useState('');
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: () => api.get<{id:string;name:string;active:boolean}[]>('/categories?type=INGREDIENT') });
 
   const { data = [], isLoading, isError } = useQuery({
@@ -49,6 +50,7 @@ export function InsumosTab() {
   });
 
   const selectedIngredient = selected ? data.find((item) => item.id === selected.id) ?? selected : null;
+  const purchaseIngredients = data.filter((item) => item.name.toLocaleLowerCase('pt-BR').includes(purchaseSearch.trim().toLocaleLowerCase('pt-BR')));
   const filteredIngredients = data.filter((item) => {
     const matchesName = item.name.toLocaleLowerCase('pt-BR').includes(searchName.trim().toLocaleLowerCase('pt-BR'));
     const matchesCategory = !categoryFilter || item.categoryId === categoryFilter;
@@ -57,7 +59,7 @@ export function InsumosTab() {
 
   const reset = () => {
     setMode(null); setSelected(null); setName(''); setBaseUnit('g'); setPurchaseUnit('kg');
-    setConversionFactor('1000'); setQuantity(''); setPurchaseTotal(''); setSupplier(''); setCategoryId('');
+    setConversionFactor('1000'); setQuantity(''); setPurchaseTotal(''); setSupplier(''); setCategoryId(''); setPurchaseSearch('');
   };
   const createIngredient = useMutation({
     mutationFn: () => api.post('/ingredients', { name: name.trim(), baseUnit, purchaseUnit, conversionFactor: Number(conversionFactor) || 1, categoryId: categoryId || null }),
@@ -112,7 +114,12 @@ export function InsumosTab() {
     </Modal>
     <Modal open={mode === 'purchase'} onClose={reset} title={selectedIngredient ? `Registrar compra · ${selectedIngredient.name}` : 'Registrar compra'} className="max-w-lg">
       <div className="space-y-3">
-        {!selected && <div className="grid gap-2">{data.map((item) => <button key={item.id} type="button" onClick={() => setSelected(item)} className="rounded-md border border-line p-3 text-left text-sm hover:bg-surface-muted">{item.name} · {item.purchaseUnit || item.baseUnit}</button>)}</div>}
+        {!selected && <div className="space-y-3">
+          <Input label="Buscar insumo" value={purchaseSearch} onChange={(e) => setPurchaseSearch(e.target.value)} placeholder="Digite o nome do insumo..." />
+          <div className="grid max-h-72 gap-2 overflow-y-auto">
+            {purchaseIngredients.length ? purchaseIngredients.map((item) => <button key={item.id} type="button" onClick={() => setSelected(item)} className="rounded-md border border-line p-3 text-left text-sm hover:bg-surface-muted">{item.name} · {item.purchaseUnit || item.baseUnit}</button>) : <EmptyState title="Nenhum insumo encontrado" description="Tente buscar por outro nome." />}
+          </div>
+        </div>}
         {selectedIngredient && <>
           <p className="text-sm text-ink-muted">Custo médio atual: {formatUnitCost(selectedIngredient.averageCost)} por {selectedIngredient.baseUnit}.</p>
           <Input label={`Quantidade comprada (${selectedIngredient.purchaseUnit || selectedIngredient.baseUnit})`} type="number" min="0.001" step="0.001" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
