@@ -38,6 +38,8 @@ export function RetroactiveOrders() {
     } finally { setSubmitting(false); }
   };
 
+  const formCreatedAt = Number.isFinite(new Date(occurredAt).getTime()) ? new Date(occurredAt).toISOString() : undefined;
+
   return <div className="space-y-4">
     <Card title="Lançar pedido retroativo">
       <p className="mb-3 text-sm text-ink-muted">Registre uma venda que aconteceu anteriormente. O pedido ficará concluído e a data informada será usada no histórico e nos relatórios. Se marcar como pago, a receita será registrada na data original, sem movimentar o caixa atual.</p>
@@ -47,6 +49,6 @@ export function RetroactiveOrders() {
         {paymentStatus === 'PAID' && <Select label="Forma de pagamento" value={method} onChange={(e) => setMethod(e.target.value)} options={[{ value: 'PIX', label: 'PIX' }, { value: 'CASH', label: 'Dinheiro' }, { value: 'DEBIT_CARD', label: 'Débito' }, { value: 'CREDIT_CARD', label: 'Crédito' }]} />}
       </div>
     </Card>
-    <OrderForm onSubmit={submit} submitting={submitting} initialStatus="COMPLETED" createdAt={new Date(occurredAt).toISOString()} />
+    <OrderForm onSubmit={submit} submitting={submitting} initialStatus="COMPLETED" createdAt={formCreatedAt} />
   </div>;
 }
