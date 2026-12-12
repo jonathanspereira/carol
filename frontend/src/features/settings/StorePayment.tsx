@@ -59,6 +59,7 @@ export function StorePayment() {
   const [newFeeInstallments, setNewFeeInstallments] = useState('1');
   const [newFeePercentage, setNewFeePercentage] = useState('');
   const [newFeeFixed, setNewFeeFixed] = useState('0');
+  const feeRows = cardFeesQuery.data ?? [];
 
   useEffect(() => { setPixKey(data?.pixKey ?? ''); setPixMerchantName(data?.pixMerchantName ?? ''); setPixMerchantCity(data?.pixMerchantCity ?? ''); }, [data]);
   useEffect(() => { const m = Array.isArray(data?.paymentMethodsJson) && data.paymentMethodsJson.length ? data.paymentMethodsJson : ['PIX', 'CASH', 'DEBIT_CARD', 'CREDIT_CARD']; setMethods(m); }, [data]);
@@ -98,7 +99,6 @@ export function StorePayment() {
   const saveFeeRow = async (row: CardFeeRow) => { const d = feeDrafts[row.id]; if (!d) return; const percentageFee = Number(d.percentageFee.replace(',', '.')) || 0; const fixedFee = Number(d.fixedFee.replace(',', '.')) || 0; if (percentageFee < 0 || fixedFee < 0) { error('Taxas não podem ser negativas.'); return; } try { await api.put('/settings/card-fees', { id: row.id, method: row.method, cardType: row.cardType, installments: row.installments, percentageFee, fixedFee, active: d.active }); success('Taxa salva!'); qc.invalidateQueries({ queryKey: ['card-fees'] }); } catch (e) { error(e instanceof Error ? e.message : 'Erro ao salvar taxa'); } };
 
   if (isLoading) return <LoadingState />; if (isError) return <ErrorState onRetry={() => refetch()} />;
-  const feeRows = cardFeesQuery.data ?? [];
 
   return <form onSubmit={onSubmit} className="space-y-4">
     {validationError && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-danger" role="alert">{validationError}</p>}
