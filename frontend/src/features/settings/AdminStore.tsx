@@ -13,8 +13,9 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import FinancePage from '@/app/(dashboard)/financeiro/page';
 import { FinancialDailySummary } from './FinancialDailySummary';
 import { PricingSettings } from './PricingSettings';
+import { RetroactiveOrders } from './RetroactiveOrders';
 
-type Tab = 'dados' | 'horarios' | 'entrega' | 'pagamento' | 'custos' | 'usuarios' | 'financeiro' | 'resumo-financeiro' | 'precificacao';
+type Tab = 'dados' | 'horarios' | 'entrega' | 'pagamento' | 'custos' | 'usuarios' | 'financeiro' | 'resumo-financeiro' | 'precificacao' | 'pedidos-retroativos';
 
 export const ADMIN_TABS = [
   { value: 'dados', label: 'Dados da Loja' },
@@ -26,6 +27,7 @@ export const ADMIN_TABS = [
   { value: 'usuarios', label: 'Usuários' },
   { value: 'financeiro', label: 'Financeiro' },
   { value: 'resumo-financeiro', label: 'Resumo financeiro' },
+  { value: 'pedidos-retroativos', label: 'Pedidos retroativos' },
 ];
 
 /** Administrar Loja — store administration centralization. Reuses existing settings + users + financial APIs. */
@@ -36,7 +38,7 @@ export function AdminStore() {
   const tabs = ADMIN_TABS.filter((item) => !['financeiro', 'resumo-financeiro'].includes(item.value) || canViewFinancial);
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('tab');
-    const allowed: Tab[] = ['dados', 'horarios', 'entrega', 'pagamento', 'custos', 'precificacao', 'usuarios', 'financeiro', 'resumo-financeiro'];
+    const allowed: Tab[] = ['dados', 'horarios', 'entrega', 'pagamento', 'custos', 'precificacao', 'usuarios', 'financeiro', 'resumo-financeiro', 'pedidos-retroativos'];
     if (requested && allowed.includes(requested as Tab)) setTab(requested as Tab);
   }, []);
   return <PageContainer>
@@ -51,5 +53,6 @@ export function AdminStore() {
     {tab === 'usuarios' && <StoreUsers />}
     {tab === 'financeiro' && canViewFinancial && <FinancePage />}
     {tab === 'resumo-financeiro' && canViewFinancial && <FinancialDailySummary />}
+    {tab === 'pedidos-retroativos' && <RetroactiveOrders />}
   </PageContainer>;
 }
