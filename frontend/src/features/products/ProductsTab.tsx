@@ -60,6 +60,7 @@ export function ProductsTab() {
     {isLoading ? <LoadingState /> : isError ? <ErrorState /> : rows.length === 0 ? <EmptyState title="Nenhum produto cadastrado" /> : (
       <div className="overflow-hidden rounded-lg border border-line">
         <div className="border-b border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">Arraste pelo ícone ⠿ para alterar a ordem dos produtos.</div>
+        <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1fr)_90px_90px_110px_130px] gap-1 border-b border-line bg-surface-subtle px-3 py-2 text-[11px] font-semibold uppercase text-ink-muted sm:grid"><span>Produto</span><span>Categoria</span><span>Venda</span><span>Custo</span><span>Lucro estimado</span><span>Status</span></div>
         {rows.map((p) => <div key={p.id} draggable={!reorder.isPending} onDragStart={() => setDraggedId(p.id)} onDragOver={(event) => event.preventDefault()} onDrop={() => moveProduct(p.id)} onDragEnd={() => setDraggedId(null)} className={`flex cursor-grab items-center gap-3 border-b border-line px-3 py-3 last:border-b-0 hover:bg-surface-muted ${draggedId === p.id ? 'opacity-40' : ''}`}>
           <button type="button" aria-label={`Arrastar para reordenar ${p.name}`} className="cursor-grab text-ink-muted"><GripVertical className="h-5 w-5" /></button>
           <button type="button" onClick={() => setSelected(p.id)} className="grid min-w-0 flex-1 gap-1 text-left sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_90px_90px_110px_130px] sm:items-center">
