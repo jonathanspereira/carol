@@ -53,6 +53,7 @@ interface Product {
 }
 interface RecipeItem { id: string; ingredientId: string; quantity: string; unit: string; wasteFactorPercent?: string; ingredient?: { name: string }; }
 interface IngredientOption { id: string; name: string; baseUnit: string; averageCost: string; }
+interface CardFee { method: string; cardType?: string; installments: number; percentageFee: number | string; fixedFee: number | string; active: boolean; }
 interface Recipe { id: string; yieldQuantity: string; yieldUnit?: string; laborCost?: string; preparationTimeMinutes?: number; packagingCost?: string; indirectCost?: string; items: RecipeItem[]; }
 
 export function ProductModal({ productId, open, onClose }: { productId: string | null; open: boolean; onClose: () => void }) {
@@ -74,6 +75,11 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
     queryKey: ['settings'],
     enabled: open,
     queryFn: () => api.get<{ defaultProfitMarginPercent?: number | string; fixedCostAllocationPercent?: number | string; taxRatePercent?: number | string }>('/settings'),
+  });
+  const { data: cardFees = [] } = useQuery({
+    queryKey: ['settings', 'card-fees'],
+    enabled: open,
+    queryFn: () => api.get<CardFee[]>('/settings/card-fees'),
   });
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'],
@@ -155,6 +161,13 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   const marginRate = Number(product?.profitMarginPercent || pricingSettings?.defaultProfitMarginPercent || 0) / 100;
   const priceDenominator = 1 - fixedRate - taxRate - marginRate;
   const suggestedPrice = priceDenominator > 0 ? totalCost / priceDenominator : 0;
+  const cardSuggestedPrices = cardFees.filter((fee) => fee.active && (fee.method === 'DEBIT_CARD' || fee.method === 'CREDIT_CARD')).map((fee) => {
+    const feeRate = Number(fee.percentageFee ?? 0) / 100;
+    const denominator = 1 - fixedRate - taxRate - marginRate - feeRate;
+    const price = denominator > 0 ? (totalCost + Number(fee.fixedFee ?? 0)) / denominator : 0;
+    const label = fee.method === 'DEBIT_CARD' ? 'Débito' : `Crédito · ${fee.installments}x`;
+    return { key: `${fee.method}-${fee.installments}`, label, price };
+  });
 
   return (
     <Modal open={open} onClose={onClose} title={product ? `Produto · ${product.name}` : 'Produto'} className="max-w-3xl">
@@ -312,6 +325,7 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                 <Row l="Custo total com mão de obra" v={formatCurrency(totalCost)} bold />
                 <Row l="Preço de venda atual" v={formatCurrency(product.salePrice)} />
                 <Row l="Preço sugerido" v={suggestedPrice > 0 ? formatCurrency(suggestedPrice) : 'Configure percentuais menores que 100%'} bold />
+                {cardSuggestedPrices.map((fee) => <Row key={fee.key} l={`Preço sugerido · ${fee.label}`} v={fee.price > 0 ? formatCurrency(fee.price) : 'Percentuais excedem 100%'} />)}
                 </div>
               </div>
             </Card>
