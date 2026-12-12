@@ -480,6 +480,40 @@ export class OrderService {
     });
   }
 
+  /**
+   * Returns the per-unit recipe cost of ingredients identified as sache/sachê.
+   * The cost comes directly from the product's technical sheet and its current
+   * ingredient average costs, respecting recipe yield and waste factor.
+   */
+  private async getSachetCostPerUnit(companyId: string, productId: string): Promise<Decimal> {
+    const recipe = await this.prisma.recipe.findFirst({
+      where: { companyId, productId },
+      include: { items: { include: { ingredient: true } } },
+    });
+    if (!recipe || toDecimal(recipe.yieldQuantity).lte(0)) return new Decimal(0);
+
+    const sacheItems = recipe.items.filter((entry) =>
+      /sach[eê]|sachet/i.test(entry.ingredient.name.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')),
+    );
+    const sacheRecipeCost = sacheItems.reduce((total, entry) => {
+      const waste = new Decimal(1).plus(toDecimal(entry.wasteFactorPercent).div(100));
+      return total.plus(toDecimal(entry.quantity).times(waste).times(toDecimal(entry.ingredient.averageCost)));
+    }, new Decimal(0));
+
+    return sacheRecipeCost.div(toDecimal(recipe.yieldQuantity));
+  }
+
+  private async applySachetPreference(
+    companyId: string,
+    productId: string,
+    unitCost: Decimal,
+    wantsSache?: boolean,
+  ): Promise<Decimal> {
+    if (wantsSache !== false) return unitCost;
+    const sacheCost = await this.getSachetCostPerUnit(companyId, productId);
+    return Decimal.max ? Decimal.max(new Decimal(0), unitCost.minus(sacheCost)) : unitCost.minus(sacheCost).lt(0) ? new Decimal(0) : unitCost.minus(sacheCost);
+  }
+
   async priceItem(companyId: string, item: OrderItemDto, opts: PriceItemsOptions = {}): Promise<PricedItemResult> {
     if (item.comboId) {
       return this.priceComboItem(companyId, item, opts);
@@ -596,6 +630,12 @@ export class OrderService {
       });
       unitPrice = hh.sellingPrice;
       unitCost = hh.productionCost.plus(optionEval.costDeltaPerUnit);
+      if (item.wantsSache === false) {
+        const sacheCostA = await this.getSachetCostPerUnit(companyId, product.id);
+        const sacheCostB = await this.getSachetCostPerUnit(companyId, second.id);
+        const averageSachetCost = sacheCostA.plus(sachetCostB).div(2);
+        unitCost = unitCost.minus(averageSachetCost).lt(0) ? new Decimal(0) : unitCost.minus(averageSachetCost);
+      }
 
       const customizationJson: Record<string, unknown> = {
         ...(typeof item.customization === 'object' && item.customization ? (item.customization as Record<string, unknown>) : {}),
@@ -638,12 +678,21 @@ export class OrderService {
           }
         : undefined;
 
+    if (item.wantsSache === false) {
+      const sacheCost = await this.getSachetCostPerUnit(companyId, product.id);
+      unitCost = unitCost.minus(sacheCost).lt(0) ? new Decimal(0) : unitCost.minus(sacheCost);
+    }
+
     return {
       name: variation ? `${product.name} (${variation.value})` : product.name,
       unitPrice: money(unitPrice),
       unitCost,
       additionsPerUnit: optionEval.priceDeltaPerUnit,
-      ingredientCost: product.ingredientCost,
+      ingredientCost: item.wantsSache === false
+        ? (toDecimal(product.ingredientCost).minus(await this.getSachetCostPerUnit(companyId, product.id)).lt(0)
+            ? new Decimal(0)
+            : toDecimal(product.ingredientCost).minus(await this.getSachetCostPerUnit(companyId, product.id)))
+        : product.ingredientCost,
       packagingCost: product.packagingCost,
       laborCost: product.laborCost,
       indirectCost: product.indirectCost,
@@ -771,12 +820,23 @@ export class OrderService {
       { comboPrice: combo.comboPrice, discountPercent: combo.discountPercent, includeOptional: true },
     );
 
+    let comboCost = comboCalc.totalCost.plus(extraCostPerUnit);
+    if (item.wantsSache === false) {
+      let sacheCost = new Decimal(0);
+      for (const ci of includedItems) {
+        sacheCost = sacheCost.plus(
+          (await this.getSachetCostPerUnit(companyId, ci.productId)).times(toDecimal(ci.quantity)),
+        );
+      }
+      comboCost = comboCost.minus(sacheCost).lt(0) ? new Decimal(0) : comboCost.minus(sacheCost);
+    }
+
     return {
       name: combo.name,
       unitPrice: comboCalc.comboPrice,
-      unitCost: comboCalc.totalCost.plus(extraCostPerUnit),
+      unitCost: comboCost,
       additionsPerUnit: money(extraAdditionsPerUnit),
-      ingredientCost: comboCalc.totalCost.plus(extraCostPerUnit),
+      ingredientCost: comboCost,
       packagingCost: new Decimal(0),
       laborCost: new Decimal(0),
       indirectCost: new Decimal(0),
