@@ -475,11 +475,16 @@ function PackagingEditor({ savedCost, categories, onSave, saving }: { savedCost:
     staleTime: 0,
   });
   const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLocaleLowerCase('pt-BR');
+  // "Embalagens" is plural and does not contain the exact substring "embalagem".
+  // Use the normalized plural stem and the included category relation as a fallback.
   const packagingCategoryIds = new Set(categories
-    .filter((category) => normalize(category.name).includes('embalagem'))
+    .filter((category) => normalize(category.name).includes('embalagen') && (!category.type || category.type === 'INGREDIENT'))
     .map((category) => category.id));
   const packagingIngredients = ingredients.filter((ingredient) => {
-    return !!ingredient.categoryId && packagingCategoryIds.has(ingredient.categoryId);
+    const linkedCategoryName = normalize(ingredient.category?.name ?? '');
+    const linkedCategoryType = ingredient.category?.type;
+    return (!!ingredient.categoryId && packagingCategoryIds.has(ingredient.categoryId))
+      || (linkedCategoryName.includes('embalagen') && (!linkedCategoryType || linkedCategoryType === 'INGREDIENT'));
   });
   const [items, setItems] = useState<Array<{ ingredientId: string; quantity: string }>>([]);
   const total = items.reduce((sum, item) => {
