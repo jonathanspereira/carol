@@ -13,6 +13,7 @@ interface CostSettings {
   monthlyWorkingHours: number | string;
   fixedCostAllocationPercent: number | string;
   taxRatePercent: number | string;
+  defaultProfitMarginPercent: number | string;
 }
 export function PricingSettings() {
   const qc = useQueryClient();
@@ -22,12 +23,14 @@ export function PricingSettings() {
   const [hours, setHours] = useState('220');
   const [fixed, setFixed] = useState('0');
   const [tax, setTax] = useState('0');
+  const [margin, setMargin] = useState('30');
   useEffect(() => {
     if (!data) return;
     setProLabore(String(data.desiredMonthlyProLabore ?? 0));
     setHours(String(data.monthlyWorkingHours ?? 220));
     setFixed(String(data.fixedCostAllocationPercent ?? 0));
     setTax(String(data.taxRatePercent ?? 0));
+    setMargin(String(data.defaultProfitMarginPercent ?? 30));
   }, [data]);
   const hourly = Number(hours) > 0 ? Number(proLabore) / Number(hours) : 0;
   const save = useMutation({
@@ -36,6 +39,7 @@ export function PricingSettings() {
       monthlyWorkingHours: Number(hours),
       fixedCostAllocationPercent: Number(fixed),
       taxRatePercent: Number(tax),
+      defaultProfitMarginPercent: Number(margin),
     }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['settings'] }); success('Configurações de precificação salvas.'); },
     onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível salvar as configurações.'),
@@ -54,13 +58,14 @@ export function PricingSettings() {
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Despesas fixas (%)" type="number" min="0" step="0.01" value={fixed} onChange={(e) => setFixed(e.target.value)} />
         <Input label="Impostos (%)" type="number" min="0" step="0.01" value={tax} onChange={(e) => setTax(e.target.value)} />
+        <Input label="Margem de lucro desejada (%)" type="number" min="0" max="99.99" step="0.01" value={margin} onChange={(e) => setMargin(e.target.value)} />
       </div>
     </Card>
     <div className="flex justify-end"><Button loading={save.isPending} onClick={() => {
-      if (Number(hours) <= 0 || [proLabore, hours, fixed, tax].some((v) => !Number.isFinite(Number(v)) || Number(v) < 0)) {
+      if (Number(hours) <= 0 || [proLabore, hours, fixed, tax, margin].some((v) => !Number.isFinite(Number(v)) || Number(v) < 0)) {
         error('Informe valores válidos. As horas mensais devem ser maiores que zero.'); return;
       }
-      if (Number(fixed) + Number(tax) >= 100) { error('A soma de despesas fixas e impostos deve ser menor que 100%.'); return; }
+      if (Number(fixed) + Number(tax) + Number(margin) >= 100) { error('A soma de despesas fixas, impostos e margem deve ser menor que 100%.'); return; }
       save.mutate();
     }}>Salvar configurações</Button></div>
   </div>;
