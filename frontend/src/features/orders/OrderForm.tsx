@@ -33,7 +33,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
   const [couponCode, setCouponCode] = useState(''); // optional discount coupon
   const [error, setError] = useState<string | null>(null);
 
-  const valid = items.filter((i) => i.productId);
+  const valid = items.filter((i) => i.productId || i.comboId);
   const subtotal = valid.reduce((a, i) => a + lineGross(i), 0);
   const discountAmount = orderDiscountType === 'PERCENT' ? (subtotal * (orderDiscount || 0)) / 100 : orderDiscount || 0;
   const discountTotal = Math.min(discountAmount, subtotal);
@@ -52,7 +52,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
       ...(orderType === 'DELIVERY' ? { deliveryAddress: { street: 'Condomínio', neighborhood: condominium.trim(), number: unit.trim() } } : {}),
       orderDiscount, orderDiscountType, calculatedTotal: total,
       couponCode: couponCode.trim() || undefined,
-      items: valid.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      items: valid.map((i) => ({ ...(i.comboId ? { comboId: i.comboId } : { productId: i.productId }), quantity: i.quantity })),
       status: initialStatus,
       ...(createdAt ? { createdAt } : {}),
     });
