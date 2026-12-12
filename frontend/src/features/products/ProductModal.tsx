@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/Select';
 import { Switch } from '@/components/ui/Switch';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DataTable } from '@/components/ui/DataTable';
 import { LoadingState } from '@/components/ui/States';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
@@ -170,6 +171,9 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   const marginRate = (productMarginPercent > 0 ? productMarginPercent : defaultMarginPercent) / 100;
   const priceDenominator = 1 - fixedRate - taxRate - marginRate;
   const suggestedPrice = priceDenominator > 0 ? totalCost / priceDenominator : 0;
+  const currentSalePrice = Number(product?.salePrice ?? 0);
+  const estimatedProfit = currentSalePrice - totalCost - (currentSalePrice * fixedRate) - (currentSalePrice * taxRate);
+  const estimatedProfitPercent = currentSalePrice > 0 ? (estimatedProfit / currentSalePrice) * 100 : 0;
   const cardSuggestedPrices = cardFees.filter((fee) => fee.active && (fee.method === 'DEBIT_CARD' || fee.method === 'CREDIT_CARD')).map((fee) => {
     const feeRate = Number(fee.percentageFee ?? 0) / 100;
     const denominator = 1 - fixedRate - taxRate - marginRate - feeRate;
@@ -222,6 +226,7 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                   <p className="h-10 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm">
                     {formatCurrency(totalCost)}
                   </p>
+                  <p className="mt-1 text-xs text-ink-muted">Lucro estimado: <strong className={estimatedProfit >= 0 ? 'text-emerald-700' : 'text-danger'}>{formatCurrency(estimatedProfit)}</strong> ({estimatedProfitPercent.toFixed(1)}%)</p>
                 </div>
                 <div className="sm:col-span-2">
                   <Input
@@ -336,6 +341,8 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                   <Row l="CMV (insumos + embalagem)" v={formatCurrency(Number(product.ingredientCost ?? 0) + Number(product.packagingCost ?? 0))} />
                 <Row l="Custo total com mão de obra" v={formatCurrency(totalCost)} bold />
                 <Row l="Preço de venda atual" v={formatCurrency(product.salePrice)} />
+                <Row l="Lucro estimado no preço atual" v={formatCurrency(estimatedProfit)} bold />
+                <Row l="Margem estimada atual" v={`${estimatedProfitPercent.toFixed(2)}%`} />
                 <Row l="Preço sugerido" v={suggestedPrice > 0 ? formatCurrency(suggestedPrice) : 'Configure percentuais menores que 100%'} bold />
                 {suggestedPrice > 0 && priceDenominator >= 0.9999 && <p className="mt-2 text-xs text-amber-700">O preço sugerido está igual ao custo porque margem de lucro, impostos e custos fixos estão configurados em 0%. Configure os percentuais em Administrar Loja para calcular um preço com margem.</p>}
                 {cardSuggestedPrices.map((fee) => <Row key={fee.key} l={`Preço sugerido · ${fee.label}`} v={fee.price > 0 ? formatCurrency(fee.price) : 'Percentuais excedem 100%'} />)}
@@ -446,21 +453,18 @@ function RecipeEditor({
           </div>
         )}
         {items.length === 0 ? <p className="rounded-md bg-surface-muted p-3 text-xs text-ink-muted">Nenhum insumo adicionado. Busque pelo nome e clique no + para incluir.</p> : (
-          <div className="space-y-2">
-            {items.map((item, index) => {
-              const selectedIngredient = ingredients.find((ingredient) => ingredient.id === item.ingredientId);
-              const quantity = Number(item.quantity) || 0;
-              const waste = Number(item.wasteFactorPercent) || 0;
-              const proportionalCost = selectedIngredient ? quantity * Number(selectedIngredient.averageCost || 0) * (1 + waste / 100) : 0;
-              return <div key={index} className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(90px,1fr)_minmax(90px,1fr)_minmax(110px,1fr)_auto] sm:items-end">
-                <div className="min-w-0"><p className="text-sm font-medium">{selectedIngredient?.name ?? 'Insumo não encontrado'}</p><p className="text-xs text-ink-muted">Custo médio: {formatCurrency(Number(selectedIngredient?.averageCost ?? 0))} / {selectedIngredient?.baseUnit ?? item.unit}</p></div>
-                <Input label="Quantidade" type="number" min="0" step="0.001" value={item.quantity} onChange={(e) => setItems((current) => current.map((row, i) => i === index ? { ...row, quantity: e.target.value } : row))} />
-                <div><label className="mb-1 block text-xs font-medium">Unidade base</label><p className="h-10 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm">{selectedIngredient?.baseUnit ?? item.unit}</p></div>
-                <div><Input label="Perda (%)" type="number" min="0" step="0.1" value={item.wasteFactorPercent} onChange={(e) => setItems((current) => current.map((row, i) => i === index ? { ...row, wasteFactorPercent: e.target.value } : row))} /><p className="mt-1 text-xs font-semibold text-ink">Custo proporcional: {formatCurrency(proportionalCost)}</p></div>
-                <Button type="button" size="sm" variant="outline" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remover</Button>
-              </div>;
-            })}
-          </div>
+          <DataTable
+            rowKey={(row) => row.key}
+            data={items.map((item, index) => ({ ...item, key: String(index), ingredient: ingredients.find((ingredient) => ingredient.id === item.ingredientId) }))}
+            columns={[
+              { key: 'ingredient', header: 'Insumo / custo médio', render: (row) => <div><p className="font-medium">{row.ingredient?.name ?? 'Insumo não encontrado'}</p><p className="text-xs text-ink-muted">{formatCurrency(Number(row.ingredient?.averageCost ?? 0))} / {row.ingredient?.baseUnit ?? row.unit}</p></div> },
+              { key: 'quantity', header: 'Quantidade', render: (row) => <Input aria-label={`Quantidade de ${row.ingredient?.name ?? 'insumo'}`} type="number" min="0" step="0.001" value={row.quantity} onChange={(e) => setItems((current) => current.map((item, i) => i === Number(row.key) ? { ...item, quantity: e.target.value } : item))} /> },
+              { key: 'unit', header: 'Unidade base', render: (row) => row.ingredient?.baseUnit ?? row.unit },
+              { key: 'waste', header: 'Perda (%)', render: (row) => <Input aria-label={`Perda de ${row.ingredient?.name ?? 'insumo'} (%)`} type="number" min="0" step="0.1" value={row.wasteFactorPercent} onChange={(e) => setItems((current) => current.map((item, i) => i === Number(row.key) ? { ...item, wasteFactorPercent: e.target.value } : item))} /> },
+              { key: 'cost', header: 'Custo proporcional', render: (row) => { const qty = Number(row.quantity) || 0; const loss = Number(row.wasteFactorPercent) || 0; return formatCurrency(row.ingredient ? qty * Number(row.ingredient.averageCost || 0) * (1 + loss / 100) : 0); } },
+              { key: 'action', header: 'Ação', render: (row) => <Button type="button" size="sm" variant="outline" onClick={() => setItems((current) => current.filter((_, i) => i !== Number(row.key)))}>Remover</Button> },
+            ]}
+          />
         )}
       </div>
       <Button size="sm" loading={saving} onClick={save}>Salvar ficha técnica</Button>
