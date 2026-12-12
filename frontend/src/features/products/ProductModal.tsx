@@ -479,14 +479,7 @@ function PackagingEditor({ savedCost, categories, onSave, saving }: { savedCost:
     .filter((category) => normalize(category.name).includes('embalagem'))
     .map((category) => category.id));
   const packagingIngredients = ingredients.filter((ingredient) => {
-    const categoryName = ingredient.category?.name ?? '';
-    const belongsToPackagingCategory =
-      (!!ingredient.categoryId && packagingCategoryIds.has(ingredient.categoryId)) ||
-      normalize(categoryName).includes('embalagem');
-    // O vínculo pelo categoryId ou pelo nome da categoria é suficiente.
-    // Não bloquear pelo type da relação: algumas respostas/cache podem trazer
-    // o tipo desatualizado, mesmo quando a categoria está cadastrada em Insumos.
-    return belongsToPackagingCategory;
+    return !!ingredient.categoryId && packagingCategoryIds.has(ingredient.categoryId);
   });
   const [items, setItems] = useState<Array<{ ingredientId: string; quantity: string }>>([]);
   const total = items.reduce((sum, item) => {
