@@ -483,7 +483,10 @@ function PackagingEditor({ savedCost, categories, onSave, saving }: { savedCost:
     const belongsToPackagingCategory =
       (!!ingredient.categoryId && packagingCategoryIds.has(ingredient.categoryId)) ||
       normalize(categoryName).includes('embalagem');
-    return belongsToPackagingCategory && (!ingredient.category?.type || ingredient.category.type === 'INGREDIENT');
+    // O vínculo pelo categoryId ou pelo nome da categoria é suficiente.
+    // Não bloquear pelo type da relação: algumas respostas/cache podem trazer
+    // o tipo desatualizado, mesmo quando a categoria está cadastrada em Insumos.
+    return belongsToPackagingCategory;
   });
   const [items, setItems] = useState<Array<{ ingredientId: string; quantity: string }>>([]);
   const total = items.reduce((sum, item) => {
