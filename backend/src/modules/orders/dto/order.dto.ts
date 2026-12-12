@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class SelectedProductOptionDto {
@@ -60,6 +60,7 @@ export class CreateOrderDto {
   @IsOptional() @IsString() cashSessionId?: string;
   @IsOptional() @IsString() idempotencyKey?: string;
   @IsOptional() @IsString() status?: string;
+  @IsOptional() @IsDateString() createdAt?: string;
   @IsArray() @ValidateNested({ each: true }) @Type(() => OrderItemDto) items!: OrderItemDto[];
 }
 
