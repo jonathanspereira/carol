@@ -110,6 +110,18 @@ enum InventoryMovementType {
   TRANSFER_OUT
 }
 
+enum FinancialEntryType {
+ INCOME
+ EXPENSE
+ RECEIVABLE
+ PAYABLE
+}
+enum FinancialEntryStatus {
+ PENDING
+ PARTIALLY_PAID
+ PAID
+ CANCELLED
+}
 enum FinancialTransactionType {
   REVENUE
   EXPENSE
@@ -1022,6 +1034,41 @@ model Expense {
   @@index([category])
 }
 
+model FinancialEntry {
+ id String @id @default(uuid())
+ companyId String
+ type FinancialEntryType
+ status FinancialEntryStatus @default(PENDING)
+ description String
+ partyName String?
+ category String?
+ amount Decimal @db.Decimal(14,2)
+ paidAmount Decimal @default(0) @db.Decimal(14,2)
+ dueDate DateTime?
+ occurredAt DateTime @default(now())
+ settledAt DateTime?
+ notes String?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ settlements FinancialEntrySettlement[]
+ @@index([companyId,type,status])
+ @@index([companyId,dueDate])
+ @@index([companyId,occurredAt])
+}
+model FinancialEntrySettlement {
+ id String @id @default(uuid())
+ companyId String
+ entryId String
+ amount Decimal @db.Decimal(14,2)
+ paymentMethod PaymentMethod
+ account AccountClassification
+ settledAt DateTime @default(now())
+ notes String?
+ createdAt DateTime @default(now())
+ entry FinancialEntry @relation(fields:[entryId],references:[id],onDelete:Cascade)
+ @@index([companyId,settledAt])
+ @@index([entryId])
+}
 model Investment {
   id          String         @id @default(uuid())
   companyId   String
