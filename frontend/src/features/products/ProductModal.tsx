@@ -443,7 +443,7 @@ function PackagingEditor({ savedCost, categories, onSave, saving }: { savedCost:
     queryFn: () => api.get<IngredientOption[]>('/ingredients'),
     staleTime: 0,
   });
-  const normalize = (value: string) => value.normalize('NFD').replace(/\\p{Diacritic}/gu, '').trim().toLocaleLowerCase('pt-BR');
+  const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLocaleLowerCase('pt-BR');
   const packagingCategoryIds = new Set(categories
     .filter((category) => normalize(category.name).includes('embalagem'))
     .map((category) => category.id));
