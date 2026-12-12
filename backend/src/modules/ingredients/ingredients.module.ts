@@ -59,11 +59,20 @@ class IngredientsController {
   @Patch(':id')
   @RequirePermissions('ingredients.manage')
   async update(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() dto: Partial<IngredientDto>) {
-    await this.prisma.ingredient.findFirstOrThrow({ where: { id, companyId, deletedAt: null } });
+    const current = await this.prisma.ingredient.findFirstOrThrow({ where: { id, companyId, deletedAt: null } });
+    if (dto.baseUnit && dto.baseUnit !== current.baseUnit) {
+      const [inventory, recipeUsage] = await Promise.all([
+        this.prisma.inventory.findUnique({ where: { ingredientId: id } }),
+        this.prisma.recipeItem.findFirst({ where: { ingredientId: id, companyId } }),
+      ]);
+      if ((inventory?.currentQuantity && !inventory.currentQuantity.isZero()) || recipeUsage) {
+        throw new BadRequestException('Não é possível alterar a unidade base: este insumo possui estoque ou está vinculado a uma ficha técnica. Ajuste apenas a unidade de compra e a conversão.');
+      }
+    }
     if (dto.categoryId) {
       await this.prisma.category.findFirstOrThrow({ where: { id: dto.categoryId, companyId, type: 'INGREDIENT', deletedAt: null } });
     }
-    return this.prisma.ingredient.update({
+    const updated = await this.prisma.ingredient.update({
       where: { id },
       data: {
         name: dto.name, baseUnit: dto.baseUnit, purchaseUnit: dto.purchaseUnit,
@@ -71,6 +80,10 @@ class IngredientsController {
         categoryId: dto.categoryId === undefined ? undefined : dto.categoryId || null,
       },
     });
+    if (dto.baseUnit && dto.baseUnit !== current.baseUnit) {
+      await this.prisma.inventory.updateMany({ where: { ingredientId: id, companyId }, data: { unit: dto.baseUnit } });
+    }
+    return updated;
   }
 
   @Post(':id/purchases')
