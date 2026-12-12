@@ -621,7 +621,7 @@ export class OrderService {
       unitCost = hh.productionCost.plus(optionEval.costDeltaPerUnit);
       if (item.wantsSache === false) {
         const sacheCostA = await this.getSachetCostPerUnit(companyId, product.id);
-        const sacheCostB = await this.getSachetCostPerUnit(companyId, second.id);
+        const sachetCostB = await this.getSachetCostPerUnit(companyId, second.id);
         const averageSachetCost = sacheCostA.plus(sachetCostB).div(2);
         unitCost = unitCost.minus(averageSachetCost).lt(0) ? new Decimal(0) : unitCost.minus(averageSachetCost);
       }
