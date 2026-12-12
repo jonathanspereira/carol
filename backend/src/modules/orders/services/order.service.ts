@@ -503,17 +503,6 @@ export class OrderService {
     return sacheRecipeCost.div(toDecimal(recipe.yieldQuantity));
   }
 
-  private async applySachetPreference(
-    companyId: string,
-    productId: string,
-    unitCost: Decimal,
-    wantsSache?: boolean,
-  ): Promise<Decimal> {
-    if (wantsSache !== false) return unitCost;
-    const sacheCost = await this.getSachetCostPerUnit(companyId, productId);
-    return Decimal.max ? Decimal.max(new Decimal(0), unitCost.minus(sacheCost)) : unitCost.minus(sacheCost).lt(0) ? new Decimal(0) : unitCost.minus(sacheCost);
-  }
-
   async priceItem(companyId: string, item: OrderItemDto, opts: PriceItemsOptions = {}): Promise<PricedItemResult> {
     if (item.comboId) {
       return this.priceComboItem(companyId, item, opts);
