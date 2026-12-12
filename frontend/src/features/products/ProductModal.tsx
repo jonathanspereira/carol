@@ -336,7 +336,13 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                 <Row l="Custo insumos" v={formatCurrency(product.ingredientCost ?? 0)} />
                 <Row l="Embalagem" v={formatCurrency(product.packagingCost ?? 0)} />
                 <Row l="Mão de obra" v={formatCurrency(product.laborCost ?? 0)} />
-                <Row l="Indiretos" v={formatCurrency(product.indirectCost ?? 0)} />
+                <div className="mt-2 border-t border-line pt-2">
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">Custos indiretos</p>
+                  <Row l={`Despesas fixas (${fixedRate * 100}% do preço)`} v={formatCurrency(currentSalePrice * fixedRate)} />
+                  <Row l={`Impostos (${taxRate * 100}% do preço)`} v={formatCurrency(currentSalePrice * taxRate)} />
+                  <Row l="Outros custos indiretos" v={formatCurrency(product.indirectCost ?? 0)} />
+                  <Row l="Total de custos indiretos" v={formatCurrency((currentSalePrice * fixedRate) + (currentSalePrice * taxRate) + Number(product.indirectCost ?? 0))} bold />
+                </div>
                 <div className="border-t border-line pt-1">
                   <Row l="CMV (insumos + embalagem)" v={formatCurrency(Number(product.ingredientCost ?? 0) + Number(product.packagingCost ?? 0))} />
                 <Row l="Custo total com mão de obra" v={formatCurrency(totalCost)} bold />
