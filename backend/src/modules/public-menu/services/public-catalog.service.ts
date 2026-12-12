@@ -127,7 +127,7 @@ export class PublicCatalogService {
 
     const [categories, products, combos] = await Promise.all([
       this.prisma.category.findMany({
-        where: { companyId, active: true, deletedAt: null },
+        where: { companyId, type: 'PRODUCT', active: true, deletedAt: null },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
         select: { id: true, name: true, slug: true, color: true, sortOrder: true },
       }),
