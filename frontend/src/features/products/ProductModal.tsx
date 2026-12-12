@@ -439,15 +439,21 @@ function RecipeEditor({
 
 function PackagingEditor({ savedCost, categories, onSave, saving }: { savedCost: string; categories: Category[]; onSave: (cost: number) => void; saving?: boolean }) {
   const { data: ingredients = [], isLoading } = useQuery({
-    queryKey: ['ingredients'],
+    queryKey: ['ingredients', 'packaging-selector'],
     queryFn: () => api.get<IngredientOption[]>('/ingredients'),
+    staleTime: 0,
   });
-  const normalize = (value: string) => value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('pt-BR');
-  const packagingCategoryIds = new Set(categories.filter((category) => normalize(category.name).includes('embalagem')).map((category) => category.id));
-  const packagingIngredients = ingredients.filter((ingredient) =>
-    (!!ingredient.categoryId && packagingCategoryIds.has(ingredient.categoryId)) ||
-    (!!ingredient.category?.name && normalize(ingredient.category.name).includes('embalagem'))
-  );
+  const normalize = (value: string) => value.normalize('NFD').replace(/\\p{Diacritic}/gu, '').trim().toLocaleLowerCase('pt-BR');
+  const packagingCategoryIds = new Set(categories
+    .filter((category) => normalize(category.name).includes('embalagem'))
+    .map((category) => category.id));
+  const packagingIngredients = ingredients.filter((ingredient) => {
+    const categoryName = ingredient.category?.name ?? '';
+    const belongsToPackagingCategory =
+      (!!ingredient.categoryId && packagingCategoryIds.has(ingredient.categoryId)) ||
+      normalize(categoryName).includes('embalagem');
+    return belongsToPackagingCategory && (!ingredient.category?.type || ingredient.category.type === 'INGREDIENT');
+  });
   const [items, setItems] = useState<Array<{ ingredientId: string; quantity: string }>>([]);
   const total = items.reduce((sum, item) => {
     const ingredient = packagingIngredients.find((entry) => entry.id === item.ingredientId);
