@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, Module, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Module, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -27,6 +27,8 @@ class ProductDto {
   @IsOptional() @IsBoolean() allowsAddons?: boolean;
   @IsOptional() @IsNumber() @Type(() => Number) profitMarginPercent?: number;
 }
+
+class ReorderProductsDto { @IsArray() @IsString({ each: true }) productIds!: string[]; }
 
 class ProductVariationDto {
   @IsString() name!: string;
@@ -82,12 +84,21 @@ class ProductsController {
         where,
         skip: (page - 1) * pageSize,
         take: pageSize,
-        orderBy: { name: 'asc' },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
         include: { category: true, variations: true, options: true },
       }),
       this.prisma.product.count({ where }),
     ]);
     return buildPaginated(data, total, page, pageSize);
+  }
+
+  @Patch('reorder')
+  @RequirePermissions('products.edit')
+  async reorder(@CurrentTenant() companyId: string, @Body() dto: ReorderProductsDto) {
+    const products = await this.prisma.product.findMany({ where: { companyId, id: { in: dto.productIds }, deletedAt: null }, select: { id: true } });
+    if (products.length !== dto.productIds.length) throw new BadRequestException('A lista contém produtos inválidos.');
+    await this.prisma.$transaction(dto.productIds.map((id, index) => this.prisma.product.updateMany({ where: { id, companyId }, data: { sortOrder: index } })));
+    return { updated: true };
   }
 
   @Get(':id')
