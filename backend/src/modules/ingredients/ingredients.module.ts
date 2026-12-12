@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Module, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Module, Param, Patch, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsNumber, IsOptional, IsString } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -84,6 +84,30 @@ class IngredientsController {
       await this.prisma.inventory.updateMany({ where: { ingredientId: id, companyId }, data: { unit: dto.baseUnit } });
     }
     return updated;
+  }
+
+  @Delete(':id')
+  @RequirePermissions('ingredients.manage')
+  async remove(@CurrentTenant() companyId: string, @Param('id') id: string) {
+    const ingredient = await this.prisma.ingredient.findFirstOrThrow({
+      where: { id, companyId, deletedAt: null },
+    });
+    const [inventory, recipeUsage] = await Promise.all([
+      this.prisma.inventory.findUnique({ where: { ingredientId: id } }),
+      this.prisma.recipeItem.findFirst({ where: { ingredientId: id, companyId } }),
+    ]);
+    if (inventory?.currentQuantity && !inventory.currentQuantity.isZero()) {
+      throw new BadRequestException('Não é possível excluir este insumo porque existe saldo em estoque. Zere ou consuma o estoque antes de excluir.');
+    }
+    if (recipeUsage) {
+      throw new BadRequestException('Não é possível excluir este insumo porque ele está vinculado a uma ficha técnica. Remova-o das receitas antes de excluir.');
+    }
+    // Soft delete preserves purchase and inventory history.
+    await this.prisma.ingredient.update({
+      where: { id: ingredient.id },
+      data: { deletedAt: new Date() },
+    });
+    return { success: true };
   }
 
   @Post(':id/purchases')
