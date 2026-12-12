@@ -55,6 +55,10 @@ export function StorePayment() {
 
   const cardFeesQuery = useQuery({ queryKey: ['card-fees'], queryFn: () => api.get<CardFeeRow[]>('/settings/card-fees').catch(() => [] as CardFeeRow[]), enabled: canManage });
   const [feeDrafts, setFeeDrafts] = useState<Record<string, { percentageFee: string; fixedFee: string; active: boolean }>>({});
+  const [newFeeMethod, setNewFeeMethod] = useState<'DEBIT_CARD' | 'CREDIT_CARD'>('DEBIT_CARD');
+  const [newFeeInstallments, setNewFeeInstallments] = useState('1');
+  const [newFeePercentage, setNewFeePercentage] = useState('');
+  const [newFeeFixed, setNewFeeFixed] = useState('0');
 
   useEffect(() => { setPixKey(data?.pixKey ?? ''); setPixMerchantName(data?.pixMerchantName ?? ''); setPixMerchantCity(data?.pixMerchantCity ?? ''); }, [data]);
   useEffect(() => { const m = Array.isArray(data?.paymentMethodsJson) && data.paymentMethodsJson.length ? data.paymentMethodsJson : ['PIX', 'CASH', 'DEBIT_CARD', 'CREDIT_CARD']; setMethods(m); }, [data]);
@@ -64,6 +68,32 @@ export function StorePayment() {
   const toggle = (m: string) => setMethods((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
 
   const onSubmit = (e: React.FormEvent) => { e.preventDefault(); if (!methods.length) { setValidationError('Selecione ao menos uma forma de pagamento.'); return; } setValidationError(null); if (methods.includes('PIX') && (!pixKey.trim() || !pixMerchantName.trim() || !pixMerchantCity.trim())) { setValidationError('Para receber Pix pelo cardápio, informe a chave, o nome do titular e a cidade.'); return; } save.mutate({ paymentMethodsJson: methods, pixKey: normalizePixKeyForSave(pixKey) || null, pixMerchantName: pixMerchantName.trim() || null, pixMerchantCity: pixMerchantCity.trim() || null }); };
+
+  const createFee = useMutation({
+    mutationFn: () => {
+      const installments = newFeeMethod === 'DEBIT_CARD' ? 1 : Number(newFeeInstallments);
+      const percentageFee = Number(newFeePercentage.replace(',', '.'));
+      const fixedFee = Number(newFeeFixed.replace(',', '.')) || 0;
+      if (!Number.isInteger(installments) || installments < 1 || installments > 12) throw new Error('Informe de 1 a 12 parcelas.');
+      if (!Number.isFinite(percentageFee) || percentageFee < 0 || !Number.isFinite(fixedFee) || fixedFee < 0) throw new Error('Informe taxas válidas e não negativas.');
+      if (feeRows.some((row) => row.method === newFeeMethod && row.installments === installments)) throw new Error('Já existe uma regra para essa forma de pagamento e quantidade de parcelas.');
+      return api.put('/settings/card-fees', {
+        method: newFeeMethod,
+        cardType: newFeeMethod === 'DEBIT_CARD' ? 'DEBIT' : 'CREDIT',
+        installments,
+        percentageFee,
+        fixedFee,
+        active: true,
+      });
+    },
+    onSuccess: () => {
+      success('Taxa de cartão cadastrada!');
+      setNewFeePercentage('');
+      setNewFeeFixed('0');
+      qc.invalidateQueries({ queryKey: ['card-fees'] });
+    },
+    onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível cadastrar a taxa'),
+  });
 
   const saveFeeRow = async (row: CardFeeRow) => { const d = feeDrafts[row.id]; if (!d) return; const percentageFee = Number(d.percentageFee.replace(',', '.')) || 0; const fixedFee = Number(d.fixedFee.replace(',', '.')) || 0; if (percentageFee < 0 || fixedFee < 0) { error('Taxas não podem ser negativas.'); return; } try { await api.put('/settings/card-fees', { id: row.id, method: row.method, cardType: row.cardType, installments: row.installments, percentageFee, fixedFee, active: d.active }); success('Taxa salva!'); qc.invalidateQueries({ queryKey: ['card-fees'] }); } catch (e) { error(e instanceof Error ? e.message : 'Erro ao salvar taxa'); } };
 
@@ -86,8 +116,19 @@ export function StorePayment() {
         <p className="text-xs text-ink-muted">A chave Pix só será enviada à tela de acompanhamento de pedidos pagos via Pix. Confira se o nome e a cidade correspondem aos dados reconhecidos pelo banco recebedor.</p>
       </div>
     </Card>
-    <Card title="Taxas de cartão (configuração existente)">
-      {feeRows.length === 0 ? <p className="text-xs text-ink-muted">Nenhuma regra de taxa de cartão cadastrada.</p> : <div className="space-y-3">{feeRows.map((row) => { const d = feeDrafts[row.id] ?? { percentageFee: '0', fixedFee: '0', active: true }; return <div key={row.id} className="grid grid-cols-2 items-end gap-2 rounded-md border border-line p-3 sm:grid-cols-[1fr_90px_90px_auto_auto]"><div className="col-span-2 sm:col-span-1"><p className="text-sm font-medium">{row.method} · {row.cardType} · {row.installments}x</p></div><Input label="% taxa" value={d.percentageFee} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, percentageFee: e.target.value } }))} /><Input label="Taxa fixa" value={d.fixedFee} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, fixedFee: e.target.value } }))} /><label className="flex h-10 items-center gap-1 text-xs"><input type="checkbox" checked={d.active} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, active: e.target.checked } }))} />Ativa</label>{canManage && <Button type="button" variant="outline" size="sm" onClick={() => saveFeeRow(row)}>Salvar</Button>}</div>; })}</div>}
+    <Card title="Taxas de cartão">
+      {canManage && <div className="mb-4 space-y-3 rounded-md border border-line p-3">
+        <p className="text-sm font-semibold">Cadastrar nova taxa</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Select label="Forma de pagamento" value={newFeeMethod} onChange={(e) => { setNewFeeMethod(e.target.value as 'DEBIT_CARD' | 'CREDIT_CARD'); setNewFeeInstallments('1'); }} options={[{ value: 'DEBIT_CARD', label: 'Cartão de débito' }, { value: 'CREDIT_CARD', label: 'Cartão de crédito' }]} />
+          {newFeeMethod === 'CREDIT_CARD' ? <Select label="Parcelas" value={newFeeInstallments} onChange={(e) => setNewFeeInstallments(e.target.value)} options={Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} /> : <div><label className="mb-1 block text-sm font-medium">Parcelas</label><p className="rounded-md border border-line bg-surface-muted px-3 py-2 text-sm">1x (débito)</p></div>}
+          <Input label="Taxa percentual (%)" type="number" min="0" step="0.01" value={newFeePercentage} onChange={(e) => setNewFeePercentage(e.target.value)} placeholder="Ex.: 1,99" />
+          <Input label="Taxa fixa (R$)" type="number" min="0" step="0.01" value={newFeeFixed} onChange={(e) => setNewFeeFixed(e.target.value)} />
+        </div>
+        <div className="flex justify-end"><Button type="button" size="sm" loading={createFee.isPending} disabled={!newFeePercentage.trim()} onClick={() => createFee.mutate()}>Cadastrar taxa</Button></div>
+        <p className="text-xs text-ink-muted">Informe 1,99 para representar 1,99%. Para débito, o sistema cadastra automaticamente em 1x.</p>
+      </div>}
+      {feeRows.length === 0 ? <p className="text-xs text-ink-muted">Nenhuma regra cadastrada ainda. Use o formulário acima para adicionar as taxas da sua maquininha.</p> : <div className="space-y-3">{feeRows.map((row) => { const d = feeDrafts[row.id] ?? { percentageFee: '0', fixedFee: '0', active: true }; return <div key={row.id} className="grid grid-cols-2 items-end gap-2 rounded-md border border-line p-3 sm:grid-cols-[1fr_90px_90px_auto_auto]"><div className="col-span-2 sm:col-span-1"><p className="text-sm font-medium">{row.method} · {row.cardType} · {row.installments}x</p></div><Input label="% taxa" value={d.percentageFee} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, percentageFee: e.target.value } }))} /><Input label="Taxa fixa" value={d.fixedFee} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, fixedFee: e.target.value } }))} /><label className="flex h-10 items-center gap-1 text-xs"><input type="checkbox" checked={d.active} disabled={!canManage} onChange={(e) => setFeeDrafts((x) => ({ ...x, [row.id]: { ...d, active: e.target.checked } }))} />Ativa</label>{canManage && <Button type="button" variant="outline" size="sm" onClick={() => saveFeeRow(row)}>Salvar</Button>}</div>; })}</div>}
     </Card>
     {canManage && <div className="flex justify-end"><Button type="submit" loading={save.isPending}>Salvar pagamento</Button></div>}
   </form>;
