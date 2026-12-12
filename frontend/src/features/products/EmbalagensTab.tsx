@@ -47,7 +47,7 @@ export function EmbalagensTab() {
   const [editConversionFactor, setEditConversionFactor] = useState('1');
   const { data: categories = [] } = useQuery({ queryKey: ['categories', 'INGREDIENT'], queryFn: () => api.get<{id:string;name:string;active:boolean;type?:string}[]>('/categories?type=INGREDIENT') });
   const normalizeCategory = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
-  const packagingCategory = categories.find((category) => normalizeCategory(category.name).includes('embalagen'));
+  const packagingCategory = categories.find((category) => normalizeCategory(category.name).includes('embalage'));
   useEffect(() => { if (packagingCategory && !categoryId) setCategoryId(packagingCategory.id); }, [packagingCategory, categoryId]);
 
   const { data = [], isLoading, isError } = useQuery({
@@ -56,7 +56,7 @@ export function EmbalagensTab() {
   });
 
   const selectedIngredient = selected ? data.find((item) => item.id === selected.id) ?? selected : null;
-  const packagingData = data.filter((item) => item.categoryId === packagingCategory?.id || normalizeCategory(item.category?.name ?? '').includes('embalagen'));
+  const packagingData = data.filter((item) => item.categoryId === packagingCategory?.id || normalizeCategory(item.category?.name ?? '').includes('embalage'));
   const purchaseIngredients = packagingData.filter((item) => item.name.toLocaleLowerCase('pt-BR').includes(purchaseSearch.trim().toLocaleLowerCase('pt-BR')));
   const filteredIngredients = packagingData.filter((item) => {
     const matchesName = item.name.toLocaleLowerCase('pt-BR').includes(searchName.trim().toLocaleLowerCase('pt-BR'));
