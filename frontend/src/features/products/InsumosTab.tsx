@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, ShoppingBag } from 'lucide-react';
+import { Plus, Search, ShoppingBag, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -75,6 +75,15 @@ export function InsumosTab() {
     onSuccess: () => { success('Unidade de medida atualizada'); qc.invalidateQueries({ queryKey: ['ingredients'] }); reset(); },
     onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível atualizar a unidade de medida'),
   });
+  const deleteIngredient = useMutation({
+    mutationFn: (id: string) => api.delete(`/ingredients/${id}`),
+    onSuccess: () => {
+      success('Insumo excluído');
+      qc.invalidateQueries({ queryKey: ['ingredients'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+    },
+    onError: (e) => error(e instanceof Error ? e.message : 'Não foi possível excluir o insumo'),
+  });
   const registerPurchase = useMutation({
     mutationFn: () => selectedIngredient ? api.post(`/ingredients/${selectedIngredient.id}/purchases`, {
       quantity: Number(quantity), unit: selectedIngredient.purchaseUnit || selectedIngredient.baseUnit,
@@ -104,7 +113,7 @@ export function InsumosTab() {
       { key: 'purchaseUnit', header: 'Unidade de compra', render: (i) => i.purchaseUnit || i.baseUnit },
       { key: 'averageCost', header: 'Custo médio / unidade base', render: (i) => formatUnitCost(i.averageCost) },
       { key: 'stock', header: 'Estoque', render: (i) => `${formatNumber(i.inventory?.currentQuantity ?? 0)} ${i.baseUnit}` },
-      { key: 'action', header: 'Ação', render: (i) => <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => { setSelected(i); setEditBaseUnit(i.baseUnit); setEditPurchaseUnit(i.purchaseUnit || i.baseUnit); setEditConversionFactor(String(i.conversionFactor ?? 1)); setMode('edit'); }}>Unidade</Button><Button size="sm" variant="outline" onClick={() => { setSelected(i); setMode('purchase'); }}>Comprar</Button></div> },
+      { key: 'action', header: 'Ação', render: (i) => <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => { setSelected(i); setEditBaseUnit(i.baseUnit); setEditPurchaseUnit(i.purchaseUnit || i.baseUnit); setEditConversionFactor(String(i.conversionFactor ?? 1)); setMode('edit'); }}>Unidade</Button><Button size="sm" variant="outline" onClick={() => { setSelected(i); setMode('purchase'); }}>Comprar</Button><Button size="sm" variant="danger" className="px-2" title={`Excluir insumo ${i.name}`} aria-label={`Excluir insumo ${i.name}`} disabled={deleteIngredient.isPending} onClick={() => { if (window.confirm(`Deseja realmente excluir o insumo "${i.name}"? O histórico será preservado. Essa ação não poderá ser desfeita.`)) deleteIngredient.mutate(i.id); }} icon={<Trash2 className="h-4 w-4" />} /></div> },
     ]} />}
     </>}
     <Modal open={mode === 'create'} onClose={reset} title="Cadastrar insumo" className="max-w-lg">
