@@ -1,0 +1,52 @@
+'use client';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/api';
+import { OrderForm } from '@/features/orders/OrderForm';
+
+function localDateTimeValue() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+export function RetroactiveOrders() {
+  const [occurredAt, setOccurredAt] = useState(localDateTimeValue);
+  const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'PENDING'>('PAID');
+  const [method, setMethod] = useState('PIX');
+  const [submitting, setSubmitting] = useState(false);
+  const { success, error } = useToast();
+  const router = useRouter();
+
+  const submit = async (data: Record<string, unknown>) => {
+    if (!occurredAt) { error('Informe a data e o horário do pedido.'); return; }
+    const orderDate = new Date(occurredAt);
+    if (!Number.isFinite(orderDate.getTime()) || orderDate.getTime() > Date.now()) { error('A data do pedido deve ser válida e não pode estar no futuro.'); return; }
+    setSubmitting(true);
+    try {
+      const order = await api.post<{ id: string; total: string }>('/orders', { ...data, createdAt: orderDate.toISOString(), status: 'COMPLETED' });
+      if (paymentStatus === 'PAID') {
+        await api.post('/payments', { orderId: order.id, method, amount: Number(order.total), confirmed: true, reference: 'RETROACTIVE_ORDER', occurredAt: orderDate.toISOString() });
+      }
+      success('Pedido retroativo registrado.');
+      router.push('/orders');
+    } catch (e) {
+      error(e instanceof Error ? e.message : 'Não foi possível registrar o pedido retroativo.');
+    } finally { setSubmitting(false); }
+  };
+
+  return <div className="space-y-4">
+    <Card title="Lançar pedido retroativo">
+      <p className="mb-3 text-sm text-ink-muted">Registre uma venda que aconteceu anteriormente. O pedido ficará concluído e a data informada será usada no histórico e nos relatórios. Se marcar como pago, a receita será registrada na data original, sem movimentar o caixa atual.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input label="Data e horário do pedido *" type="datetime-local" value={occurredAt} onChange={(e) => setOccurredAt(e.target.value)} />
+        <Select label="Situação do pagamento" value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'PENDING')} options={[{ value: 'PAID', label: 'Já foi pago' }, { value: 'PENDING', label: 'Ainda não foi pago' }]} />
+        {paymentStatus === 'PAID' && <Select label="Forma de pagamento" value={method} onChange={(e) => setMethod(e.target.value)} options={[{ value: 'PIX', label: 'PIX' }, { value: 'CASH', label: 'Dinheiro' }, { value: 'DEBIT_CARD', label: 'Débito' }, { value: 'CREDIT_CARD', label: 'Crédito' }]} />}
+      </div>
+    </Card>
+    <OrderForm onSubmit={submit} submitting={submitting} initialStatus="COMPLETED" createdAt={new Date(occurredAt).toISOString()} />
+  </div>;
+}
