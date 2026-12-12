@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ShoppingCart, BookOpen, Receipt, Store, Package, Wallet } from 'lucide-react';
+import { ShoppingCart, BookOpen, Receipt, Store, Package } from 'lucide-react';
 
 export interface NavChild { href: string; label: string; permission?: string; }
 export interface NavItem { href: string; label: string; icon: LucideIcon; permission?: string; children?: NavChild[]; }
@@ -26,5 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
     { href: '/admin-loja?tab=pagamento', label: 'Pagamento', permission: 'settings.view' },
     { href: '/admin-loja?tab=custos', label: 'Custos fixos', permission: 'settings.view' },
     { href: '/admin-loja?tab=usuarios', label: 'Usuários', permission: 'settings.view' },
+    { href: '/admin-loja?tab=financeiro', label: 'Financeiro', permission: 'financial.view' },
+    { href: '/admin-loja?tab=resumo-financeiro', label: 'Resumo financeiro', permission: 'financial.view' },
   ] },
 ];

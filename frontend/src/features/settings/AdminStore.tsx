@@ -9,8 +9,11 @@ import { StoreDelivery } from './StoreDelivery';
 import { StorePayment } from './StorePayment';
 import { CustosFixos } from './CustosFixos';
 import { StoreUsers } from './StoreUsers';
+import { useAuth } from '@/features/auth/AuthProvider';
+import FinancePage from '@/app/(dashboard)/financeiro/page';
+import { FinancialDailySummary } from './FinancialDailySummary';
 
-type Tab = 'dados' | 'horarios' | 'entrega' | 'pagamento' | 'custos' | 'usuarios';
+type Tab = 'dados' | 'horarios' | 'entrega' | 'pagamento' | 'custos' | 'usuarios' | 'financeiro' | 'resumo-financeiro';
 
 export const ADMIN_TABS = [
   { value: 'dados', label: 'Dados da Loja' },
@@ -19,24 +22,31 @@ export const ADMIN_TABS = [
   { value: 'pagamento', label: 'Pagamento' },
   { value: 'custos', label: 'Custos Fixos' },
   { value: 'usuarios', label: 'Usuários' },
+  { value: 'financeiro', label: 'Financeiro' },
+  { value: 'resumo-financeiro', label: 'Resumo financeiro' },
 ];
 
 /** Administrar Loja — store administration centralization. Reuses existing settings + users + financial APIs. */
 export function AdminStore() {
   const [tab, setTab] = useState<Tab>('dados');
+  const { hasPermission } = useAuth();
+  const canViewFinancial = hasPermission('financial.view');
+  const tabs = ADMIN_TABS.filter((item) => !['financeiro', 'resumo-financeiro'].includes(item.value) || canViewFinancial);
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('tab');
-    const allowed: Tab[] = ['dados', 'horarios', 'entrega', 'pagamento', 'custos', 'usuarios'];
+    const allowed: Tab[] = ['dados', 'horarios', 'entrega', 'pagamento', 'custos', 'usuarios', 'financeiro', 'resumo-financeiro'];
     if (requested && allowed.includes(requested as Tab)) setTab(requested as Tab);
   }, []);
   return <PageContainer>
     <PageHeader title="Administrar Loja" description="Configurações administrativas e operacionais da loja" />
-    <div className="mb-4"><Tabs value={tab} onChange={(v) => setTab(v as Tab)} tabs={ADMIN_TABS} /></div>
+    <div className="mb-4"><Tabs value={tab} onChange={(v) => setTab(v as Tab)} tabs={tabs} /></div>
     {tab === 'dados' && <StoreData />}
     {tab === 'horarios' && <StoreHours />}
     {tab === 'entrega' && <StoreDelivery />}
     {tab === 'pagamento' && <StorePayment />}
     {tab === 'custos' && <CustosFixos />}
     {tab === 'usuarios' && <StoreUsers />}
+    {tab === 'financeiro' && canViewFinancial && <FinancePage />}
+    {tab === 'resumo-financeiro' && canViewFinancial && <FinancialDailySummary />}
   </PageContainer>;
 }

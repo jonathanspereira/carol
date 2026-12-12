@@ -37,7 +37,66 @@ class RepaymentDto { @IsNumber() @Type(() => Number) amount!: number; @IsOptiona
   @Post('investments') @RequirePermissions('investments.manage') async addInvestment(@CurrentTenant() companyId: string, @Body() dto: InvestmentDto) { const inv = await this.prisma.investment.create({ data: { companyId, description: dto.description, amount: money(dto.amount), type: dto.type ?? 'OTHER', investedAt: dto.investedAt ? new Date(dto.investedAt) : new Date(), investedBy: dto.investedBy } }); await this.prisma.financialTransaction.create({ data: { companyId, type: 'INVESTMENT', category: dto.type ?? 'OTHER', amount: money(dto.amount), referenceType: 'INVESTMENT', referenceId: inv.id, description: dto.description } }); return inv; }
   @Patch('investments/:id/repayments') @RequirePermissions('investments.manage') async addRepayment(@CurrentTenant() companyId: string, @Param('id') id: string, @Body() dto: RepaymentDto) { const inv = await this.prisma.investment.findFirstOrThrow({ where: { id, companyId } }); const r = await this.prisma.investmentRepayment.create({ data: { companyId, investmentId: id, amount: money(dto.amount), notes: dto.notes } }); await this.prisma.financialTransaction.create({ data: { companyId, type: 'INVESTMENT_REPAYMENT', category: inv.type, amount: money(dto.amount), referenceType: 'INVESTMENT_REPAYMENT', referenceId: r.id, description: `Reembolso: ${inv.description}` } }); return r; }
 
- @Get('entries') @RequirePermissions('financial.view') listEntries(@CurrentTenant() companyId:string){return this.prisma.financialEntry.findMany({where:{companyId},orderBy:[{dueDate:'asc'},{createdAt:'desc'}],take:500});}
+
+  @Get('daily-summary') @RequirePermissions('financial.view') async getDailySummary(@CurrentTenant() companyId: string, @Query() q: { date?: string }) {
+    const settings = await this.prisma.companySettings.findUnique({ where: { companyId }, select: { timezone: true } });
+    const date = q.date || new Date().toISOString().slice(0, 10);
+    const range = resolveDateRange({ from: date, to: date, timezone: settings?.timezone || DEFAULT_TIMEZONE });
+    const from = range.start;
+    const to = range.end;
+    const paid = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] as const;
+    const [payments, refunds, expenses, manualRevenues, receivableSettlements, payableSettlements] = await Promise.all([
+      this.prisma.payment.findMany({ where: { companyId, status: { in: [...paid] }, createdAt: { lt: to } }, select: { amount: true, netAmount: true, method: true, createdAt: true } }),
+      this.prisma.refund.findMany({ where: { companyId, createdAt: { lt: to } }, select: { amount: true, method: true, createdAt: true } }),
+      this.prisma.expense.findMany({ where: { companyId, occurredAt: { lt: to } }, select: { amount: true, account: true, category: true, occurredAt: true } }),
+      this.prisma.financialTransaction.findMany({ where: { companyId, type: 'REVENUE', referenceType: { in: ['FINANCIAL_ENTRY', 'FINANCIAL_ENTRY_SETTLEMENT'] }, occurredAt: { lt: to } }, select: { amount: true, account: true, occurredAt: true } }),
+      this.prisma.financialEntrySettlement.findMany({ where: { companyId, settledAt: { lt: to }, entry: { type: 'RECEIVABLE' } }, select: { amount: true, settledAt: true } }),
+      this.prisma.financialEntrySettlement.findMany({ where: { companyId, settledAt: { lt: to }, entry: { type: 'PAYABLE' } }, select: { amount: true, settledAt: true } }),
+    ]);
+    const inDay = (d: Date) => d >= from && d < to;
+    const beforeDay = (d: Date) => d < from;
+    const sum = (items: any[], predicate: (x: any) => boolean, amount: (x: any) => number) => items.filter(predicate).reduce((total, x) => total + amount(x), 0);
+    const cashMethod = (method: string) => method === 'CASH';
+    const isCashAccount = (account: string | null | undefined) => account === 'CASH';
+    const balanceFor = (when: (d: Date) => boolean) => {
+      const salesCash = sum(payments, p => when(p.createdAt) && cashMethod(p.method), p => Number(p.netAmount));
+      const salesBank = sum(payments, p => when(p.createdAt) && !cashMethod(p.method), p => Number(p.netAmount));
+      const refundsCash = sum(refunds, r => when(r.createdAt) && cashMethod(r.method), r => Number(r.amount));
+      const refundsBank = sum(refunds, r => when(r.createdAt) && !cashMethod(r.method), r => Number(r.amount));
+      const incomeCash = sum(manualRevenues, r => when(r.occurredAt) && isCashAccount(r.account), r => Number(r.amount));
+      const incomeBank = sum(manualRevenues, r => when(r.occurredAt) && !isCashAccount(r.account), r => Number(r.amount));
+      const expensesCash = sum(expenses, e => when(e.occurredAt) && isCashAccount(e.account), e => Number(e.amount));
+      const expensesBank = sum(expenses, e => when(e.occurredAt) && !isCashAccount(e.account), e => Number(e.amount));
+      return { cash: money(salesCash - refundsCash + incomeCash - expensesCash), bank: money(salesBank - refundsBank + incomeBank - expensesBank) };
+    };
+    const opening = balanceFor(beforeDay);
+    const day = balanceFor(inDay);
+    const salesReceived = sum(payments, p => inDay(p.createdAt), p => Number(p.amount));
+    const receivablesReceived = sum(receivableSettlements, s => inDay(s.settledAt), s => Number(s.amount));
+    const allManualIncome = sum(manualRevenues, r => inDay(r.occurredAt), r => Number(r.amount));
+    const otherIncome = Math.max(0, allManualIncome - receivablesReceived);
+    const purchasesPaid = sum(expenses, e => inDay(e.occurredAt) && e.category === 'PURCHASE', e => Number(e.amount));
+    const billsPaid = sum(payableSettlements, s => inDay(s.settledAt), s => Number(s.amount));
+    const totalOutflows = sum(expenses, e => inDay(e.occurredAt), e => Number(e.amount));
+    const otherExpenses = Math.max(0, totalOutflows - purchasesPaid - billsPaid);
+    const totalInflows = sum(payments, p => inDay(p.createdAt), p => Number(p.netAmount)) + allManualIncome;
+    const closing = { cash: money(opening.cash.plus(day.cash)), bank: money(opening.bank.plus(day.bank)) };
+    return {
+      date,
+      openingBalance: { cash: opening.cash, bank: opening.bank, total: money(opening.cash.plus(opening.bank)) },
+      salesReceived: money(salesReceived),
+      receivablesReceived: money(receivablesReceived),
+      otherIncome: money(otherIncome),
+      totalInflows: money(totalInflows),
+      purchasesPaid: money(purchasesPaid),
+      billsPaid: money(billsPaid),
+      otherExpenses: money(otherExpenses),
+      totalOutflows: money(totalOutflows),
+      closingBalance: { cash: closing.cash, bank: closing.bank, total: money(closing.cash.plus(closing.bank)) },
+      movement: { cash: day.cash, bank: day.bank },
+    };
+  }
+\n @Get('entries') @RequirePermissions('financial.view') listEntries(@CurrentTenant() companyId:string){return this.prisma.financialEntry.findMany({where:{companyId},orderBy:[{dueDate:'asc'},{createdAt:'desc'}],take:500});}
  @Post('entries') @RequirePermissions('financial.manage') async createEntry(@CurrentTenant() companyId:string,@Body() dto:CreateEntryDto){const description=dto.description.trim(),amount=Number(dto.amount);if(!description||!Number.isFinite(amount)||amount<=0)throw new BadRequestException('Descrição e valor válido são obrigatórios');const immediate=dto.type==='INCOME'||dto.type==='EXPENSE';const account=dto.account??(dto.paymentMethod==='CASH'?'CASH':dto.paymentMethod==='PIX'?'PIX':'BANCO_INTER');const at=dto.occurredAt?new Date(dto.occurredAt):new Date();return this.prisma.$transaction(async tx=>{const e=await tx.financialEntry.create({data:{companyId,type:dto.type,description,partyName:dto.partyName||null,amount:money(amount),paidAmount:immediate?money(amount):money(0),dueDate:dto.dueDate?new Date(dto.dueDate):null,occurredAt:at,status:immediate?'PAID':'PENDING',settledAt:immediate?at:null}});if(immediate){if(dto.type==='EXPENSE')await tx.expense.create({data:{companyId,description,amount:money(amount),category:'OTHER',account,paymentMethod:dto.paymentMethod,occurredAt:at,referenceType:'FINANCIAL_ENTRY',referenceId:e.id}});await tx.financialTransaction.create({data:{companyId,type:dto.type==='INCOME'?'REVENUE':'EXPENSE',amount:money(amount),account,description,occurredAt:at,referenceType:'FINANCIAL_ENTRY',referenceId:e.id,idempotencyKey:'FINANCIAL_ENTRY:'+e.id}});await tx.financialEntrySettlement.create({data:{companyId,entryId:e.id,amount:money(amount),paymentMethod:dto.paymentMethod??'PIX',account,settledAt:at}});}return e;});}
  @Post('entries/:id/settlements') @RequirePermissions('financial.manage') async settleEntry(@CurrentTenant() companyId:string,@Param('id') id:string,@Body() dto:SettleEntryDto){const amount=Number(dto.amount);if(!Number.isFinite(amount)||amount<=0)throw new BadRequestException('Valor inválido');return this.prisma.$transaction(async tx=>{const e=await tx.financialEntry.findFirst({where:{id,companyId}});if(!e)throw new NotFoundException('Conta não encontrada');if(e.status==='PAID'||e.status==='CANCELLED')throw new BadRequestException('Conta encerrada');const rest=Number(e.amount)-Number(e.paidAmount);if(amount>rest+0.001)throw new BadRequestException('Valor excede o saldo pendente');const paid=money(Number(e.paidAmount)+amount),done=Number(paid)>=Number(e.amount)-0.001,at=dto.settledAt?new Date(dto.settledAt):new Date(),account=dto.account??(dto.paymentMethod==='CASH'?'CASH':dto.paymentMethod==='PIX'?'PIX':'BANCO_INTER');const s=await tx.financialEntrySettlement.create({data:{companyId,entryId:id,amount:money(amount),paymentMethod:dto.paymentMethod,account,settledAt:at}});await tx.financialEntry.update({where:{id},data:{paidAmount:paid,status:done?'PAID':'PARTIALLY_PAID',settledAt:done?at:null}});const expense=e.type==='PAYABLE'||e.type==='EXPENSE';if(expense)await tx.expense.create({data:{companyId,description:e.description,amount:money(amount),category:'OTHER',account,paymentMethod:dto.paymentMethod,occurredAt:at,referenceType:'FINANCIAL_ENTRY_SETTLEMENT',referenceId:s.id}});await tx.financialTransaction.create({data:{companyId,type:expense?'EXPENSE':'REVENUE',amount:money(amount),account,description:e.description,occurredAt:at,referenceType:'FINANCIAL_ENTRY_SETTLEMENT',referenceId:s.id,idempotencyKey:'FIN_ENTRY_SETTLEMENT:'+s.id}});return{paidAmount:paid,status:done?'PAID':'PARTIALLY_PAID'};});}
  }
