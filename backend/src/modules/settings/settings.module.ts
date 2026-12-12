@@ -40,7 +40,7 @@ export function validateDeliveryAreas(raw: unknown): DeliveryArea[] {
 const ALLOWED_FIELDS: (keyof UpdateSettingsDto)[] = [
   'businessName', 'cnpj', 'email', 'address', 'logoUrl', 'currency', 'timezone', 'locale',
   'taxRatePercent', 'defaultProfitMarginPercent', 'indirectCostPercent', 'fixedCostAllocationPercent',
-  'gasElectricityAllocation', 'gasElectricityAllocationMode', 'laborCostPercent', 'orderNumberPrefix',
+  'gasElectricityAllocation', 'gasElectricityAllocationMode', 'laborCostPercent', 'desiredMonthlyProLabore', 'monthlyWorkingHours', 'orderNumberPrefix',
   'deductInventoryOnStatus', 'allowNegativeStock', 'businessHoursJson', 'closedDatesJson', 'paymentMethodsJson',
   'publicMenuEnabled', 'publicMenuSlug', 'bannerUrl', 'publicDescription', 'contactPhone',
   'whatsappNumber', 'publicAddress', 'deliveryEnabled', 'pickupEnabled', 'minimumOrderAmount',
