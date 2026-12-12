@@ -52,7 +52,7 @@ interface Product {
   options?: Option[];
 }
 interface RecipeItem { id: string; ingredientId: string; quantity: string; unit: string; wasteFactorPercent?: string; ingredient?: { name: string }; }
-interface IngredientOption { id: string; name: string; baseUnit: string; averageCost: string; }
+interface IngredientOption { id: string; name: string; baseUnit: string; averageCost: string; category?: { id: string; name: string; type?: string } | null; }
 interface CardFee { method: string; cardType?: string; installments: number; percentageFee: number | string; fixedFee: number | string; active: boolean; }
 interface Recipe { id: string; yieldQuantity: string; yieldUnit?: string; laborCost?: string; preparationTimeMinutes?: number; packagingCost?: string; indirectCost?: string; items: RecipeItem[]; }
 
@@ -303,11 +303,13 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                 <RecipeEditor recipe={recipe} onSave={(p) => saveRecipe.mutate(p)} saving={saveRecipe.isPending} hideCosts />
               )}
               {stage === 'embalagem' && (
-                <CostEditor
-                  label="Embalagem (R$)"
-                  value={packaging}
-                  onChange={setPackaging}
-                  onSave={() => saveRecipe.mutate(recipePayload(recipe, { packagingCost: Number(packaging) }))}
+                <PackagingEditor
+                  savedCost={packaging}
+                  onSave={(cost) => {
+                    setPackaging(String(cost));
+                    saveRecipe.mutate(recipePayload(recipe, { packagingCost: cost }));
+                  }}
+                  saving={saveRecipe.isPending}
                 />
               )}
               {stage === 'mao' && (
@@ -428,12 +430,64 @@ function RecipeEditor({
   );
 }
 
-function CostEditor({ label, value, onChange, onSave }: { label: string; value: string; onChange: (v: string) => void; onSave: () => void }) {
+function PackagingEditor({ savedCost, onSave, saving }: { savedCost: string; onSave: (cost: number) => void; saving?: boolean }) {
+  const { data: ingredients = [], isLoading } = useQuery({
+    queryKey: ['ingredients'],
+    queryFn: () => api.get<IngredientOption[]>('/ingredients'),
+  });
+  const [items, setItems] = useState<Array<{ ingredientId: string; quantity: string }>>([]);
+
+  const packagingIngredients = ingredients.filter((ingredient) =>
+    (ingredient.category?.name ?? '').toLocaleLowerCase('pt-BR').includes('embalagem')
+  );
+  const total = items.reduce((sum, item) => {
+    const ingredient = packagingIngredients.find((entry) => entry.id === item.ingredientId);
+    const quantity = Number(item.quantity);
+    return sum + (ingredient && Number.isFinite(quantity) && quantity > 0
+      ? quantity * Number(ingredient.averageCost ?? 0)
+      : 0);
+  }, 0);
+
   return (
-    <div className="space-y-2">
-      <Input label={label} type="number" step="0.01" value={value} onChange={(e) => onChange(e.target.value)} />
-      <Button size="sm" onClick={onSave}>
-        Salvar
+    <div className="space-y-3">
+      <div>
+        <p className="text-sm font-semibold">Insumos de embalagem</p>
+        <p className="text-xs text-ink-muted">Selecione os itens cadastrados na categoria “Embalagens e Descartáveis” e informe a quantidade usada por produto. O custo é calculado pelo custo médio do insumo.</p>
+      </div>
+      {isLoading ? (
+        <LoadingState />
+      ) : packagingIngredients.length === 0 ? (
+        <p className="rounded-md bg-surface-muted p-3 text-sm text-ink-muted">Nenhum insumo encontrado na categoria de embalagens. Cadastre ou categorize os insumos em Produtos e Insumos.</p>
+      ) : (
+        <div className="space-y-2">
+          {items.map((item, index) => {
+            const selected = packagingIngredients.find((ingredient) => ingredient.id === item.ingredientId);
+            const rowCost = selected ? Number(item.quantity || 0) * Number(selected.averageCost || 0) : 0;
+            return (
+              <div key={index} className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(100px,1fr)_auto] sm:items-end">
+                <Select
+                  label="Insumo de embalagem"
+                  value={item.ingredientId}
+                  onChange={(event) => setItems((current) => current.map((row, i) => i === index ? { ...row, ingredientId: event.target.value } : row))}
+                  options={[{ value: '', label: 'Selecione um insumo' }, ...packagingIngredients.map((ingredient) => ({ value: ingredient.id, label: ingredient.name + ' (' + ingredient.baseUnit + ')' }))]}
+                />
+                <div className="space-y-1">
+                  <Input label={selected ? `Quantidade (${selected.baseUnit})` : 'Quantidade'} type="number" min="0" step="0.001" value={item.quantity} onChange={(event) => setItems((current) => current.map((row, i) => i === index ? { ...row, quantity: event.target.value } : row))} />
+                  <p className="text-xs text-ink-muted">Custo: {formatCurrency(rowCost)}</p>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Remover</Button>
+              </div>
+            );
+          })}
+          <Button size="sm" variant="outline" onClick={() => setItems((current) => [...current, { ingredientId: '', quantity: '1' }])}>+ Adicionar embalagem</Button>
+        </div>
+      )}
+      <div className="rounded-md bg-surface-muted p-3 text-sm">
+        <Row l="Custo calculado das embalagens" v={formatCurrency(total)} bold />
+        <Row l="Custo atualmente salvo" v={formatCurrency(savedCost)} />
+      </div>
+      <Button size="sm" loading={saving} disabled={items.length === 0 || items.some((item) => !item.ingredientId || Number(item.quantity) <= 0)} onClick={() => onSave(total)}>
+        Salvar custo de embalagem
       </Button>
     </div>
   );
