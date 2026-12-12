@@ -135,6 +135,8 @@ enum FinancialTransactionType {
 
 enum AccountClassification {
   CASH
+  BANCO_INTER
+  MERCADO_PAGO
   BANK
   PIX
   CREDIT_CARD
