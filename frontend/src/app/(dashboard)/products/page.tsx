@@ -8,9 +8,10 @@ import { LoadingState } from '@/components/ui/States';
 import { ProductsTab } from '@/features/products/ProductsTab';
 import { CombosTab } from '@/features/products/CombosTab';
 import { InsumosTab } from '@/features/products/InsumosTab';
+import { EmbalagensTab } from '@/features/products/EmbalagensTab';
 import { CategoriesTab } from '@/features/products/CategoriesTab';
 
-const validTabs = ['produto', 'combos', 'insumos', 'categorias'] as const;
+const validTabs = ['produto', 'combos', 'insumos', 'embalagens', 'categorias'] as const;
 type ProductTab = typeof validTabs[number];
 
 function ProductsPageContent() {
@@ -35,9 +36,10 @@ function ProductsPageContent() {
       { value: 'produto', label: 'Produto' },
       { value: 'combos', label: 'Combos' },
       { value: 'insumos', label: 'Insumos' },
+      { value: 'embalagens', label: 'Embalagens' },
       { value: 'categorias', label: 'Categorias' },
     ]} /></div>
-    {tab === 'produto' ? <ProductsTab /> : tab === 'combos' ? <CombosTab /> : tab === 'insumos' ? <InsumosTab /> : <CategoriesTab />}
+    {tab === 'produto' ? <ProductsTab /> : tab === 'combos' ? <CombosTab /> : tab === 'insumos' ? <InsumosTab /> : tab === 'embalagens' ? <EmbalagensTab /> : <CategoriesTab />}
   </PageContainer>;
 }
 
