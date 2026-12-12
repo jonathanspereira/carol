@@ -165,7 +165,9 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   const totalCost = Number(product?.totalCost ?? 0);
   const fixedRate = Number(pricingSettings?.fixedCostAllocationPercent ?? 0) / 100;
   const taxRate = Number(pricingSettings?.taxRatePercent ?? 0) / 100;
-  const productMarginPercent = Number(product?.profitMarginPercent ?? 0);\n  const defaultMarginPercent = Number(pricingSettings?.defaultProfitMarginPercent ?? 0);\n  const marginRate = (productMarginPercent > 0 ? productMarginPercent : defaultMarginPercent) / 100;
+  const productMarginPercent = Number(product?.profitMarginPercent ?? 0);
+  const defaultMarginPercent = Number(pricingSettings?.defaultProfitMarginPercent ?? 0);
+  const marginRate = (productMarginPercent > 0 ? productMarginPercent : defaultMarginPercent) / 100;
   const priceDenominator = 1 - fixedRate - taxRate - marginRate;
   const suggestedPrice = priceDenominator > 0 ? totalCost / priceDenominator : 0;
   const cardSuggestedPrices = cardFees.filter((fee) => fee.active && (fee.method === 'DEBIT_CARD' || fee.method === 'CREDIT_CARD')).map((fee) => {
