@@ -151,6 +151,7 @@ export class OrderService {
           orderType: dto.orderType === 'DELIVERY' ? 'DELIVERY' : 'PICKUP',
           source: 'INTERNAL',
           status,
+          ...(dto.createdAt ? { createdAt: new Date(dto.createdAt) } : {}),
           subtotal: totals.subtotal,
           discountTotal: totals.discountTotal,
           additionsTotal: totals.additionsTotal,
