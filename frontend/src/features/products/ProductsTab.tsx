@@ -6,7 +6,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, GripVertical } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { DataTable } from '@/components/ui/DataTable';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
 import { RequirePermission } from '@/components/shared/RequirePermission';
 import { api } from '@/lib/api';
