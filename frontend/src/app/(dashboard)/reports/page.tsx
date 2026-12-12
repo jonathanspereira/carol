@@ -8,11 +8,12 @@ import { Button } from '@/components/ui/Button';
 import { API_BASE_URL } from '@/config';
 import { api } from '@/lib/api';
 import { ReportPeriodFilter, periodToRange, periodLabel, validatePeriodRange, type PeriodState } from '@/features/reports/ReportPeriod';
-import { ResumoView, VendasView, CuponsView, UtmView, ClientesView, HistoricoView } from '@/features/reports/ReportsViews';
+import { ResumoView, VendasView, CostStructureView, CuponsView, UtmView, ClientesView, HistoricoView } from '@/features/reports/ReportsViews';
 
 const TABS = [
   { value: 'resumo', label: 'Resumo' },
   { value: 'vendas', label: 'Vendas' },
+  { value: 'custos', label: 'Custos por venda' },
   { value: 'cupons', label: 'Cupons' },
   { value: 'utm', label: 'UTM' },
   { value: 'clientes', label: 'Clientes' },
@@ -42,6 +43,7 @@ export default function ReportsPage() {
       <>
         {tab === 'resumo' && <ResumoView qs={safeQs} timezone={timezone} />}
         {tab === 'vendas' && <VendasView qs={safeQs} />}
+        {tab === 'custos' && <CostStructureView qs={safeQs} />}
         {tab === 'cupons' && <CuponsView qs={safeQs} />}
         {tab === 'utm' && <UtmView qs={safeQs} />}
         {tab === 'clientes' && <ClientesView qs={safeQs} />}

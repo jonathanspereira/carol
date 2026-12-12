@@ -11,6 +11,38 @@ function csv(rows: Record<string, unknown>[]): string { if (!rows.length) return
   @Get('products') @RequirePermissions('reports.view') async products(@CurrentTenant() companyId: string, @Query() q: { from?: string; to?: string }) { const range = await this.range(companyId, q); const items = await this.prisma.orderItem.findMany({ where: { companyId, order: { createdAt: { gte: range.start, lt: range.end }, status: { not: 'CANCELLED' } } }, select: { name: true, quantity: true, total: true, productId: true } }); const agg = new Map<string, { name: string; quantity: number; revenue: number }>(); for (const i of items) { const k = i.productId ?? i.name; const cur = agg.get(k) ?? { name: i.name, quantity: 0, revenue: 0 }; cur.quantity += Number(i.quantity); cur.revenue += Number(i.total); agg.set(k, cur); } return [...agg.values()].sort((a, b) => b.revenue - a.revenue); }
   @Get('profit-loss') @RequirePermissions('reports.view') async profitLoss(@CurrentTenant() companyId: string, @Query() q: { from?: string; to?: string }) { const range = await this.range(companyId, q); const occurredAt = { gte: range.start, lt: range.end }; const createdAt = { gte: range.start, lt: range.end }; const [revenue, expenses, payments] = await this.prisma.$transaction([this.prisma.order.aggregate({ where: { companyId, createdAt, status: { not: 'CANCELLED' } }, _sum: { total: true, costTotal: true } }), this.prisma.expense.aggregate({ where: { companyId, occurredAt }, _sum: { amount: true } }), this.prisma.payment.aggregate({ where: { companyId, createdAt, status: 'PAID' }, _sum: { amount: true, feeAmount: true } })]); const totalRevenue = Number(revenue._sum.total ?? 0); const cogs = Number(revenue._sum.costTotal ?? 0); const opex = Number(expenses._sum.amount ?? 0); const cardFees = Number(payments._sum.feeAmount ?? 0); return { totalRevenue, costOfGoodsSold: cogs, grossProfit: totalRevenue - cogs, operatingExpenses: opex, cardFees, netProfit: totalRevenue - cogs - opex - cardFees }; }
   @Get('cash') @RequirePermissions('reports.view') async cash(@CurrentTenant() companyId: string, @Query() q: { from?: string; to?: string }) { const range = await this.range(companyId, q); return this.prisma.cashSession.findMany({ where: { companyId, openedAt: { gte: range.start, lt: range.end } }, orderBy: { openedAt: 'desc' }, take: 200 }); }
+  @Get('cost-breakdown') @RequirePermissions('reports.view') async costBreakdown(@CurrentTenant() companyId: string, @Query() q: { from?: string; to?: string }) {
+    const range = await this.range(companyId, q);
+    const orders = await this.prisma.order.findMany({
+      where: { companyId, createdAt: { gte: range.start, lt: range.end }, status: { not: 'CANCELLED' } },
+      include: { items: { include: { snapshot: true } }, payments: { where: { status: 'PAID' }, select: { feeAmount: true, amount: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const rows: Array<Record<string, unknown>> = [];
+    let missingSnapshots = 0;
+    let cmv = 0, labor = 0, fixed = 0, taxes = 0, fees = 0, profit = 0, revenue = 0;
+    for (const order of orders) {
+      const orderFees = order.payments.reduce((sum, p) => sum + Number(p.feeAmount), 0);
+      const itemRevenue = order.items.reduce((sum, item) => sum + Number(item.total), 0);
+      for (const item of order.items) {
+        const snap = item.snapshot;
+        if (!snap) { missingSnapshots++; continue; }
+        const qty = Number(item.quantity);
+        const lineRevenue = Number(item.total);
+        const share = itemRevenue > 0 ? lineRevenue / itemRevenue : 0;
+        const itemFee = orderFees * share;
+        const itemCmv = (Number(snap.ingredientCost) + Number(snap.packagingCost)) * qty;
+        const itemLabor = Number(snap.laborCost) * qty;
+        const itemFixed = Number(snap.fixedExpenseCost) * qty;
+        const itemTax = Number(snap.taxCost) * qty;
+        const itemProfit = Number(snap.profit) * qty - itemFee;
+        cmv += itemCmv; labor += itemLabor; fixed += itemFixed; taxes += itemTax; fees += itemFee; profit += itemProfit; revenue += lineRevenue;
+        rows.push({ orderNumber: order.orderNumber, date: order.createdAt.toISOString(), product: item.name, quantity: qty, revenue: lineRevenue, cmv: itemCmv, labor: itemLabor, fixedExpenses: itemFixed, taxes: itemTax, paymentFees: itemFee, profit: itemProfit });
+      }
+    }
+    return { period: { from: range.fromLocal, to: range.toLocal, timezone: range.timezone }, summary: { revenue, cmv, labor, fixedExpenses: fixed, taxes, paymentFees: fees, profit, itemsWithSnapshot: rows.length, itemsWithoutSnapshot: missingSnapshots }, rows };
+  }
+
   @Get('card-fees') @RequirePermissions('reports.view') async cardFees(@CurrentTenant() companyId: string, @Query() q: { from?: string; to?: string }) { const range = await this.range(companyId, q); const agg = await this.prisma.payment.aggregate({ where: { companyId, createdAt: { gte: range.start, lt: range.end }, feeAmount: { gt: 0 } }, _sum: { feeAmount: true, amount: true }, _count: true }); return { payments: agg._count, gross: Number(agg._sum.amount ?? 0).toFixed(2), totalFees: Number(agg._sum.feeAmount ?? 0).toFixed(2) }; }
 
   // ---------------- six-report experience ----------------

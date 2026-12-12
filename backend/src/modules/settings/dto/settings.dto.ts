@@ -70,6 +70,8 @@ export class UpdateSettingsDto {
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) gasElectricityAllocation?: number;
   @IsOptional() @IsString() gasElectricityAllocationMode?: string;
   @IsOptional() @IsNumber() @Min(0) @Type(() => Number) laborCostPercent?: number;
+  @IsOptional() @IsNumber() @Min(0) @Type(() => Number) desiredMonthlyProLabore?: number;
+  @IsOptional() @IsNumber() @Min(0.01) @Type(() => Number) monthlyWorkingHours?: number;
   @IsOptional() @IsString() @MaxLength(10) orderNumberPrefix?: string;
   @IsOptional() @IsString() deductInventoryOnStatus?: string;
   @IsOptional() @IsBoolean() allowNegativeStock?: boolean;

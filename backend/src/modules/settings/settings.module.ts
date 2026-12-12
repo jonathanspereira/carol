@@ -5,6 +5,8 @@ import { CurrentTenant, CurrentUser } from '../../common/decorators/current-user
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { UpdateSettingsDto, normalizePublicSlug, validatePublicSlugOrThrow } from './dto/settings.dto';
+import { ProductsModule } from '../products/products.module';
+import { ProductsService } from '../products/products.service';
 
 
 const LOCAL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,7 +51,7 @@ const ALLOWED_FIELDS: (keyof UpdateSettingsDto)[] = [
 @ApiTags('settings')
 @Controller('settings')
 class SettingsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly products: ProductsService) {}
 
   @Get('store-status')
   @RequirePermissions('settings.manage')
@@ -145,7 +147,12 @@ class SettingsController {
     }
 
     try {
-      return await this.prisma.companySettings.upsert({ where: { companyId }, update: data as never, create: { companyId, ...data } as never });
+      const updated = await this.prisma.companySettings.upsert({ where: { companyId }, update: data as never, create: { companyId, ...data } as never });
+      if (body.desiredMonthlyProLabore !== undefined || body.monthlyWorkingHours !== undefined) {
+        const products = await this.prisma.product.findMany({ where: { companyId, deletedAt: null }, select: { id: true } });
+        await Promise.all(products.map((product) => this.products.recomputeCost(companyId, product.id)));
+      }
+      return updated;
     } catch (e) {
       if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Este slug público já está em uso por outra empresa.');
       throw e;
@@ -181,5 +188,5 @@ class SettingsController {
   }
 }
 
-@Module({ controllers: [SettingsController] })
+@Module({ imports: [ProductsModule], controllers: [SettingsController] })
 export class SettingsModule {}

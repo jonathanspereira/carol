@@ -12,8 +12,9 @@ import { StoreUsers } from './StoreUsers';
 import { useAuth } from '@/features/auth/AuthProvider';
 import FinancePage from '@/app/(dashboard)/financeiro/page';
 import { FinancialDailySummary } from './FinancialDailySummary';
+import { PricingSettings } from './PricingSettings';
 
-type Tab = 'dados' | 'horarios' | 'entrega' | 'pagamento' | 'custos' | 'usuarios' | 'financeiro' | 'resumo-financeiro';
+type Tab = 'dados' | 'horarios' | 'entrega' | 'pagamento' | 'custos' | 'usuarios' | 'financeiro' | 'resumo-financeiro' | 'precificacao';
 
 export const ADMIN_TABS = [
   { value: 'dados', label: 'Dados da Loja' },
@@ -21,6 +22,7 @@ export const ADMIN_TABS = [
   { value: 'entrega', label: 'Entrega' },
   { value: 'pagamento', label: 'Pagamento' },
   { value: 'custos', label: 'Custos Fixos' },
+  { value: 'precificacao', label: 'Precificação' },
   { value: 'usuarios', label: 'Usuários' },
   { value: 'financeiro', label: 'Financeiro' },
   { value: 'resumo-financeiro', label: 'Resumo financeiro' },
@@ -34,7 +36,7 @@ export function AdminStore() {
   const tabs = ADMIN_TABS.filter((item) => !['financeiro', 'resumo-financeiro'].includes(item.value) || canViewFinancial);
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('tab');
-    const allowed: Tab[] = ['dados', 'horarios', 'entrega', 'pagamento', 'custos', 'usuarios', 'financeiro', 'resumo-financeiro'];
+    const allowed: Tab[] = ['dados', 'horarios', 'entrega', 'pagamento', 'custos', 'precificacao', 'usuarios', 'financeiro', 'resumo-financeiro'];
     if (requested && allowed.includes(requested as Tab)) setTab(requested as Tab);
   }, []);
   return <PageContainer>
@@ -45,6 +47,7 @@ export function AdminStore() {
     {tab === 'entrega' && <StoreDelivery />}
     {tab === 'pagamento' && <StorePayment />}
     {tab === 'custos' && <CustosFixos />}
+    {tab === 'precificacao' && <PricingSettings />}
     {tab === 'usuarios' && <StoreUsers />}
     {tab === 'financeiro' && canViewFinancial && <FinancePage />}
     {tab === 'resumo-financeiro' && canViewFinancial && <FinancialDailySummary />}

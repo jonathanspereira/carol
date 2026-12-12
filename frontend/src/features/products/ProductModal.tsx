@@ -38,6 +38,7 @@ interface Product {
   salePrice: string;
   channelPrices?: Record<string, number | string> | null;
   totalCost?: string;
+  profitMarginPercent?: string;
   ingredientCost?: string;
   packagingCost?: string;
   laborCost?: string;
@@ -52,7 +53,7 @@ interface Product {
 }
 interface RecipeItem { id: string; ingredientId: string; quantity: string; unit: string; wasteFactorPercent?: string; ingredient?: { name: string }; }
 interface IngredientOption { id: string; name: string; baseUnit: string; averageCost: string; }
-interface Recipe { id: string; yieldQuantity: string; yieldUnit?: string; laborCost?: string; packagingCost?: string; indirectCost?: string; items: RecipeItem[]; }
+interface Recipe { id: string; yieldQuantity: string; yieldUnit?: string; laborCost?: string; preparationTimeMinutes?: number; packagingCost?: string; indirectCost?: string; items: RecipeItem[]; }
 
 export function ProductModal({ productId, open, onClose }: { productId: string | null; open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState('geral');
@@ -68,6 +69,11 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
     queryKey: ['recipe', productId],
     enabled: !!productId && open,
     queryFn: () => api.get<Recipe | null>(`/recipes/product/${productId}`),
+  });
+  const { data: pricingSettings } = useQuery({
+    queryKey: ['settings'],
+    enabled: open,
+    queryFn: () => api.get<{ defaultProfitMarginPercent?: number | string; fixedCostAllocationPercent?: number | string; taxRatePercent?: number | string }>('/settings'),
   });
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'],
@@ -122,12 +128,10 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   const [supportsHalfAndHalf, setSupportsHalfAndHalf] = useState(false);
   const [allowsAddons, setAllowsAddons] = useState(true);
   const [packaging, setPackaging] = useState('');
-  const [labor, setLabor] = useState('');
 
   useEffect(() => {
     if (recipe) {
       setPackaging(String(recipe.packagingCost ?? '0'));
-      setLabor(String(recipe.laborCost ?? '0'));
     }
   }, [recipe]);
 
@@ -146,6 +150,11 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   }, [product]);
 
   const totalCost = Number(product?.totalCost ?? 0);
+  const fixedRate = Number(pricingSettings?.fixedCostAllocationPercent ?? 0) / 100;
+  const taxRate = Number(pricingSettings?.taxRatePercent ?? 0) / 100;
+  const marginRate = Number(product?.profitMarginPercent || pricingSettings?.defaultProfitMarginPercent || 0) / 100;
+  const priceDenominator = 1 - fixedRate - taxRate - marginRate;
+  const suggestedPrice = priceDenominator > 0 ? totalCost / priceDenominator : 0;
 
   return (
     <Modal open={open} onClose={onClose} title={product ? `Produto · ${product.name}` : 'Produto'} className="max-w-3xl">
@@ -287,12 +296,11 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                 />
               )}
               {stage === 'mao' && (
-                <CostEditor
-                  label="Mão de obra (R$)"
-                  value={labor}
-                  onChange={setLabor}
-                  onSave={() => saveRecipe.mutate(recipePayload(recipe, { laborCost: Number(labor) }))}
-                />
+                <div className="space-y-2">
+                  <Input label="Tempo de preparo (minutos)" type="number" min="0" step="1" value={preparationTimeMinutes} onChange={(e) => setPreparationTimeMinutes(e.target.value)} />
+                  <p className="text-xs text-ink-muted">O custo da mão de obra é calculado pelo pró-labore por hora configurado em Administrar Loja.</p>
+                  <Button size="sm" onClick={() => saveRecipe.mutate(recipePayload(recipe, { preparationTimeMinutes: Number(preparationTimeMinutes), laborCost: 0 }))}>Salvar tempo de preparo</Button>
+                </div>
               )}
               <div className="mt-4 rounded-md bg-surface-muted p-3 text-sm">
                 <Row l="Custo insumos" v={formatCurrency(product.ingredientCost ?? 0)} />
@@ -300,7 +308,10 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                 <Row l="Mão de obra" v={formatCurrency(product.laborCost ?? 0)} />
                 <Row l="Indiretos" v={formatCurrency(product.indirectCost ?? 0)} />
                 <div className="border-t border-line pt-1">
-                  <Row l="Custo total" v={formatCurrency(totalCost)} bold />
+                  <Row l="CMV (insumos + embalagem)" v={formatCurrency(Number(product.ingredientCost ?? 0) + Number(product.packagingCost ?? 0))} />
+                <Row l="Custo total com mão de obra" v={formatCurrency(totalCost)} bold />
+                <Row l="Preço de venda atual" v={formatCurrency(product.salePrice)} />
+                <Row l="Preço sugerido" v={suggestedPrice > 0 ? formatCurrency(suggestedPrice) : 'Configure percentuais menores que 100%'} bold />
                 </div>
               </div>
             </Card>
@@ -315,7 +326,8 @@ function recipePayload(recipe: Recipe | null | undefined, patch: Record<string, 
   return {
     yieldQuantity: Number(recipe?.yieldQuantity ?? 1),
     yieldUnit: recipe?.yieldUnit ?? 'unit',
-    laborCost: Number(recipe?.laborCost ?? 0),
+    laborCost: 0,
+    preparationTimeMinutes: Number(recipe?.preparationTimeMinutes ?? 0),
     packagingCost: Number(recipe?.packagingCost ?? 0),
     indirectCost: Number(recipe?.indirectCost ?? 0),
     ...patch,

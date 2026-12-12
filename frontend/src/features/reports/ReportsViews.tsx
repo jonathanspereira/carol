@@ -44,6 +44,38 @@ export function VendasView({ qs }: { qs: string }) {
   </div>;
 }
 
+export function CostStructureView({ qs }: { qs: string }) {
+  const { data, isLoading, isError } = useQuery({ queryKey: ['reports', 'cost-breakdown', qs], queryFn: () => api.get<Record<string, unknown>>(`/reports/cost-breakdown?${qs}`) });
+  if (isLoading) return <LoadingState />; if (isError) return <ErrorState />;
+  const d = data ?? {}; const summary = (d.summary as Record<string, unknown>) ?? {};
+  const rows = (d.rows as Record<string, unknown>[]) ?? [];
+  return <div className="space-y-4">
+    <SummaryCards items={[
+      { label: 'CMV (insumos + embalagem)', value: formatCurrency(n(summary.cmv)) },
+      { label: 'Pró-labore', value: formatCurrency(n(summary.labor)) },
+      { label: 'Despesas fixas', value: formatCurrency(n(summary.fixedExpenses)) },
+      { label: 'Impostos', value: formatCurrency(n(summary.taxes)) },
+      { label: 'Taxas de pagamento', value: formatCurrency(n(summary.paymentFees)) },
+      { label: 'Lucro após taxas', value: formatCurrency(n(summary.profit)) },
+    ]} />
+    {n(summary.itemsWithoutSnapshot) > 0 && <p className="rounded-md bg-surface-muted p-3 text-xs text-ink-muted">{formatNumber(n(summary.itemsWithoutSnapshot), 0)} item(ns) sem composição histórica registrada. Os valores detalhados abaixo consideram apenas vendas com snapshot.</p>}
+    <Card title="Composição de custos por item vendido">
+      <SimpleTable columns={[
+        { key: 'date', header: 'Data', render: (r) => formatDateTime(String(r.date)) },
+        { key: 'orderNumber', header: 'Pedido' }, { key: 'product', header: 'Produto' },
+        { key: 'quantity', header: 'Qtd.' },
+        { key: 'revenue', header: 'Venda', render: (r) => formatCurrency(n(r.revenue)) },
+        { key: 'cmv', header: 'CMV', render: (r) => formatCurrency(n(r.cmv)) },
+        { key: 'labor', header: 'Pró-labore', render: (r) => formatCurrency(n(r.labor)) },
+        { key: 'fixedExpenses', header: 'Fixas', render: (r) => formatCurrency(n(r.fixedExpenses)) },
+        { key: 'taxes', header: 'Impostos', render: (r) => formatCurrency(n(r.taxes)) },
+        { key: 'paymentFees', header: 'Taxas', render: (r) => formatCurrency(n(r.paymentFees)) },
+        { key: 'profit', header: 'Lucro', render: (r) => formatCurrency(n(r.profit)) },
+      ]} rows={rows} />
+    </Card>
+  </div>;
+}
+
 export function CuponsView({ qs }: { qs: string }) {
   const { data, isLoading, isError } = useQuery({ queryKey: ['reports', 'coupons', qs], queryFn: () => api.get<Record<string, unknown>>(`/reports/coupons?${qs}`) });
   if (isLoading) return <LoadingState />; if (isError) return <ErrorState />; const d = data ?? {}; const rows = (d.rows as Record<string, unknown>[]) ?? [];

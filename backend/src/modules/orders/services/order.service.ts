@@ -123,7 +123,10 @@ export class OrderService {
       orderDiscountType,
     });
     const status = (ORDER_STATUSES.includes(dto.status as OrderStatus) ? dto.status : 'DRAFT') as OrderStatus;
-    const { profit } = this.pricing.computeProfit(totals.total, prepared.costTotal);
+    const orderCostSettings = await this.prisma.companySettings.findUnique({ where: { companyId }, select: { fixedCostAllocationPercent: true, taxRatePercent: true } });
+    const fixedRate = toDecimal(orderCostSettings?.fixedCostAllocationPercent ?? 0).div(100);
+    const taxRate = toDecimal(orderCostSettings?.taxRatePercent ?? 0).div(100);
+    const profit = money(totals.total.minus(prepared.costTotal).minus(totals.total.times(fixedRate)).minus(totals.total.times(taxRate)));
 
     // discount attributed to the coupon (order-level discount in excess of per-line discounts)
     let lineDiscounts = money(0);

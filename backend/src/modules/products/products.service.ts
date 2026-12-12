@@ -1,3 +1,48 @@
-import { Injectable } from '@nestjs/common'; import { PrismaService } from '../../database/prisma.service'; import { ProductCostService } from '../pricing/services/product-cost.service'; import { money, toDecimal } from '../../common/utils/money';
-@Injectable() export class ProductsService { constructor(private readonly prisma: PrismaService, private readonly cost: ProductCostService) {}
-  async recomputeCost(companyId: string, productId: string): Promise<void> { const product = await this.prisma.product.findFirst({ where: { id: productId, companyId } }); if (!product) return; const recipe = await this.prisma.recipe.findFirst({ where: { productId, companyId }, include: { items: { include: { ingredient: true } } } }); const settings = await this.prisma.companySettings.findUnique({ where: { companyId } }); let ingredientCost = money(product.costPrice); let packagingCost = money(0); let laborCost = money(0); let indirectCost = money(0); let totalCost = money(product.costPrice); if (recipe) { const b = this.cost.computeCostBreakdown({ yieldQuantity: recipe.yieldQuantity, items: recipe.items.map((i) => ({ quantity: i.quantity, unitCost: i.ingredient.averageCost, wasteFactorPercent: i.wasteFactorPercent })), laborCost: recipe.laborCost, packagingCost: recipe.packagingCost, indirectCost: recipe.indirectCost, indirectCostPercent: settings?.indirectCostPercent ?? 0, fixedCostAllocation: money(ingredientCost.plus(packagingCost).plus(laborCost).times(toDecimal(settings?.fixedCostAllocationPercent ?? 0)).div(100)), profitMarginPercent: product.profitMarginPercent }); ingredientCost = b.ingredientCost; packagingCost = b.packagingCost; laborCost = b.laborCost; indirectCost = b.indirectCost.plus(b.fixedCost); totalCost = b.totalCost; } await this.prisma.product.updateMany({ where: { id: productId, companyId }, data: { ingredientCost, packagingCost, laborCost, indirectCost, totalCost } }); } }
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../../database/prisma.service';
+import { ProductCostService } from '../pricing/services/product-cost.service';
+import { money } from '../../common/utils/money';
+
+@Injectable()
+export class ProductsService {
+  constructor(private readonly prisma: PrismaService, private readonly cost: ProductCostService) {}
+
+  async recomputeCost(companyId: string, productId: string): Promise<void> {
+    const product = await this.prisma.product.findFirst({ where: { id: productId, companyId } });
+    if (!product) return;
+    const recipe = await this.prisma.recipe.findFirst({
+      where: { productId, companyId },
+      include: { items: { include: { ingredient: true } } },
+    });
+    const settings = await this.prisma.companySettings.findUnique({ where: { companyId } });
+    let ingredientCost = money(product.costPrice);
+    let packagingCost = money(0);
+    let laborCost = money(0);
+    let totalCost = money(product.costPrice);
+    if (recipe) {
+      const breakdown = this.cost.computeCostBreakdown({
+        yieldQuantity: recipe.yieldQuantity,
+        items: recipe.items.map((item) => ({
+          quantity: item.quantity,
+          unitCost: item.ingredient.averageCost,
+          wasteFactorPercent: item.wasteFactorPercent,
+        })),
+        packagingCost: recipe.packagingCost,
+        preparationTimeMinutes: recipe.preparationTimeMinutes,
+        desiredMonthlyProLabore: settings?.desiredMonthlyProLabore ?? 0,
+        monthlyWorkingHours: settings?.monthlyWorkingHours ?? 220,
+        profitMarginPercent: product.profitMarginPercent,
+        fixedExpensePercent: settings?.fixedCostAllocationPercent ?? 0,
+        taxPercent: settings?.taxRatePercent ?? 0,
+      });
+      ingredientCost = breakdown.ingredientCost;
+      packagingCost = breakdown.packagingCost;
+      laborCost = breakdown.laborCost;
+      totalCost = breakdown.totalCost;
+    }
+    await this.prisma.product.updateMany({
+      where: { id: productId, companyId },
+      data: { ingredientCost, packagingCost, laborCost, indirectCost: money(0), totalCost },
+    });
+  }
+}
