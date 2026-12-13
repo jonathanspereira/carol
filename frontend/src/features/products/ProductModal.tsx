@@ -263,7 +263,7 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                       {(imageFile || imageUrl) && <Button type="button" size="sm" variant="secondary" onClick={() => { setImageFile(null); setImageUrl(''); }}><X size={15} /> Remover foto</Button>}
                     </div>
                   </div>
-                  <p className="text-xs text-ink-muted">Envie JPG, PNG ou WEBP de até 5 MB. A foto será armazenada e exibida no cardápio online.</p>
+                  <p className="text-xs text-ink-muted">Envie JPG, PNG ou WEBP de até 2 MB. A imagem será armazenada como Base64 no banco de dados e exibida no cardápio online.</p>
                   {imageFile && <p className="text-xs text-ink-muted">Selecionada: {imageFile.name}</p>}
                 </div>
                 <div className="sm:col-span-2">
