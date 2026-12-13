@@ -1,4 +1,5 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Module, Patch, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Module, Patch, Put, Query, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../../database/prisma.service';
 import { CurrentTenant, CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -86,6 +87,18 @@ class SettingsController {
     return { paused: updated.storePaused, pausedAt: updated.storePausedAt, pausedBy: updated.storePausedBy, reason: updated.storePauseReason };
   }
 
+
+  @Post('upload-image')
+  @RequirePermissions('settings.manage')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  uploadImage(@UploadedFile() file?: { buffer: Buffer; mimetype: string; size: number }) {
+    if (!file) throw new BadRequestException('Selecione uma imagem para enviar.');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+      throw new BadRequestException('Formato inválido. Envie JPG, PNG ou WEBP.');
+    }
+    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('A imagem deve ter no máximo 5 MB.');
+    return { imageUrl: `data:${file.mimetype};base64,${file.buffer.toString('base64')}` };
+  }
 
   @Get()
   @RequirePermissions('settings.view')
