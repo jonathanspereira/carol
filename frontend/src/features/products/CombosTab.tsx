@@ -116,6 +116,15 @@ export function CombosTab() {
   const fixedItems = items.filter((item) => item.productId && !item.optional);
   const fixedSaleTotal = fixedItems.reduce((sum, item) => sum + Number(products.find((p) => p.id === item.productId)?.salePrice ?? 0) * item.quantity, 0);
   const fixedCostTotal = fixedItems.reduce((sum, item) => sum + Number(products.find((p) => p.id === item.productId)?.totalCost ?? 0) * item.quantity, 0);
+  const fixedCostBreakdown = fixedItems.reduce((totals, item) => {
+    const product = products.find((p) => p.id === item.productId);
+    const quantity = item.quantity;
+    totals.ingredients += Number(product?.ingredientCost ?? 0) * quantity;
+    totals.packaging += Number(product?.packagingCost ?? 0) * quantity;
+    totals.labor += Number(product?.laborCost ?? 0) * quantity;
+    totals.indirect += Number(product?.indirectCost ?? 0) * quantity;
+    return totals;
+  }, { ingredients: 0, packaging: 0, labor: 0, indirect: 0 });
   const baseComboPrice = comboPrice.trim() ? Number(comboPrice) : fixedSaleTotal * (1 - Number(discountPercent || 0) / 100);
 
   const saveCombo = useMutation({
@@ -314,8 +323,8 @@ export function CombosTab() {
               return <div key={p.id} className="rounded-md bg-surface-subtle p-2 text-xs">
                 <p className="font-semibold">{p.name}</p>
                 <div className="mt-1 grid grid-cols-2 gap-1">
-                  <span>Insumos: {formatCurrency(Number(p.ingredientCost ?? 0))}</span><span>Embalagem: {formatCurrency(Number(p.packagingCost ?? 0))}</span>
-                  <span>Mão de obra: {formatCurrency(Number(p.laborCost ?? 0))}</span><span>Indiretos: {formatCurrency(Number(p.indirectCost ?? 0))}</span>
+                  <span>Insumos: {formatCurrency(fixedCostBreakdown.ingredients + Number(p.ingredientCost ?? 0))}</span><span>Embalagem: {formatCurrency(fixedCostBreakdown.packaging + Number(p.packagingCost ?? 0))}</span>
+                  <span>Mão de obra: {formatCurrency(fixedCostBreakdown.labor + Number(p.laborCost ?? 0))}</span><span>Indiretos: {formatCurrency(fixedCostBreakdown.indirect + Number(p.indirectCost ?? 0))}</span>
                   <span>Custo total: {formatCurrency(totalCost)}</span><span>Preço estimado: {formatCurrency(price)}</span>
                 </div>
                 <p className={profit >= 0 ? "mt-1 font-semibold text-emerald-700" : "mt-1 font-semibold text-danger"}>Lucro estimado: {formatCurrency(profit)} ({price > 0 ? (profit / price * 100).toFixed(1) : '0.0'}%)</p>
