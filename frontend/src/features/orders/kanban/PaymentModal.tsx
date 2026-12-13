@@ -44,6 +44,7 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
   const manualDiscountAmount = !normalizedCoupon ? (discountType === 'PERCENT' ? discountBase * discount / 100 : discount) : 0;
   const previewTotal = normalizedCoupon ? (couponQuote ? Number(couponQuote.total) : baseTotal) : Math.max(0, baseTotal - manualDiscountAmount);
   const open_ = Math.max(0, previewTotal - paid);
+  const isFullyPaid = open_ <= 0.005 && previewTotal > 0;
   const splitsSum = splits.reduce((sum, split) => sum + (split.amount || 0), 0);
 
   const invalidate = () => {
@@ -95,7 +96,7 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
   return <Modal open={open} onClose={onClose} title={order ? 'Pagamento · ' + order.orderNumber : 'Pagamento'} className="max-w-2xl"
     footer={order ? <>
       <Button variant="outline" onClick={() => applyDiscount.mutate()} loading={applyDiscount.isPending} disabled={quoteInvalid}>Aplicar desconto</Button>
-      <Button onClick={() => register.mutate()} loading={register.isPending} disabled={splitsSum <= 0 || register.isPending || order.paymentStatus === 'PAID' || open_ <= 0 || quoteInvalid}>Registrar pagamento</Button>
+      <Button onClick={() => register.mutate()} loading={register.isPending} disabled={splitsSum <= 0 || register.isPending || isFullyPaid || open_ <= 0 || quoteInvalid}>Registrar pagamento</Button>
     </> : undefined}>
     {isLoading || !order ? <LoadingState /> : <div className="space-y-4 text-sm">
       <div className="rounded-md border border-line bg-surface-muted p-3">
@@ -131,8 +132,8 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
         <p className="mt-1 text-xs text-ink-muted">Soma dos pagamentos: {formatCurrency(splitsSum)}</p>
       </div>
       {splits.some((split) => split.method === 'CASH' && split.amount > 0) && <div className="grid gap-2 sm:grid-cols-2"><Input label="Recebido em dinheiro (para troco)" type="number" step="0.01" min={0} value={changeFor} onChange={(e) => setChangeFor(e.target.value)} placeholder="Opcional" /></div>}
-      <Badge tone={order.paymentStatus === 'PAID' ? 'success' : 'warning'}>{order.paymentStatus === 'PAID' ? 'Pago' : 'A cobrar'}</Badge>
-      {order.paymentStatus === 'PAID' && <p className="text-xs text-emerald-700">Este pedido já possui pagamento registrado. Um novo registro está bloqueado.</p>}
+      <Badge tone={isFullyPaid ? 'success' : 'warning'}>{isFullyPaid ? 'Pago' : paid > 0 ? 'Parcialmente pago' : 'A cobrar'}</Badge>
+      {isFullyPaid && <p className="text-xs text-emerald-700">Este pedido já possui pagamento registrado. Um novo registro está bloqueado.</p>}
     </div>}
   </Modal>;
 }
