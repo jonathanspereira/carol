@@ -25,7 +25,7 @@ export function ProductCard({ product, canOrder, onSelect }: ProductCardProps) {
         product.available ? 'hover:border-brand-300' : 'opacity-75',
       )}
     >
-      <div className="flex gap-3 p-4">
+      <div className="flex flex-col gap-3 p-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <h3 className="text-sm font-semibold text-ink">{product.name}</h3>
@@ -58,7 +58,7 @@ export function ProductCard({ product, canOrder, onSelect }: ProductCardProps) {
           </div>
         </div>
 
-        <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-muted">
+        <div className="relative h-48 w-full shrink-0 overflow-hidden rounded-lg border border-line bg-surface-muted">
           {product.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
