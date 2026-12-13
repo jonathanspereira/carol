@@ -40,6 +40,7 @@ interface Product {
   id: string;
   name: string;
   salePrice: string;
+  active?: boolean;
 }
 
 export function CombosTab() {
@@ -196,7 +197,32 @@ export function CombosTab() {
               <div className="flex items-end gap-2"><div className="flex-1"><Input label={`Grupo ${idx + 1}`} value={group.name} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, name: e.target.value } : g))} placeholder="Ex.: Escolha a bebida" /></div><Button size="sm" variant="outline" onClick={() => setChoiceGroups((prev) => prev.filter((g) => g.id !== group.id))}><Trash2 className="h-4 w-4" /></Button></div>
               <div className="grid grid-cols-3 gap-2"><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={group.required} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, required: e.target.checked, minSelect: e.target.checked ? Math.max(1, g.minSelect) : 0 } : g))} />Obrigatório</label><Input label="Mínimo" type="number" min="0" value={group.minSelect} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, minSelect: Number(e.target.value) } : g))} /><Input label="Máximo" type="number" min="1" value={group.maxSelect} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, maxSelect: Number(e.target.value) } : g))} /></div>
               <p className="text-xs font-medium text-ink-muted">Opções disponíveis</p>
-              {items.filter((i) => i.optional && i.productId).map((it) => <label key={it.productId} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={group.productIds.includes(it.productId)} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id !== group.id ? g : { ...g, productIds: e.target.checked ? [...g.productIds, it.productId] : g.productIds.filter((id) => id !== it.productId) }))} />{products.find((p) => p.id === it.productId)?.name ?? it.productId}</label>)}
+              <p className="text-xs text-ink-muted">Selecione aqui as bebidas que o cliente poderá escolher. Ao marcar uma bebida, ela será incluída automaticamente como item opcional do combo. Produtos ocultos não são exibidos.</p>
+              <div className="grid gap-1 sm:grid-cols-2">
+                {products.filter((p) => p.active !== false).map((p) => (
+                  <label key={p.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={group.productIds.includes(p.id)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setChoiceGroups((prev) => prev.map((g) => g.id !== group.id ? g : {
+                          ...g,
+                          productIds: checked ? [...new Set([...g.productIds, p.id])] : g.productIds.filter((id) => id !== p.id),
+                        }));
+                        setItems((prev) => {
+                          if (checked) return prev.some((it) => it.productId === p.id)
+                            ? prev.map((it) => it.productId === p.id ? { ...it, optional: true } : it)
+                            : [...prev, { productId: p.id, quantity: 1, optional: true, priceDelta: 0 }];
+                          const usedElsewhere = choiceGroups.some((g) => g.id !== group.id && g.productIds.includes(p.id));
+                          return usedElsewhere ? prev : prev.filter((it) => it.productId !== p.id || !it.optional);
+                        });
+                      }}
+                    />
+                    {p.name}
+                  </label>
+                ))}
+              </div>
             </div>)}
             <Button size="sm" variant="outline" onClick={() => setChoiceGroups((prev) => [...prev, { id: `group-${Date.now()}`, name: '', required: true, minSelect: 1, maxSelect: 1, productIds: [] }])}>+ Adicionar grupo de escolha</Button>
           </div>
