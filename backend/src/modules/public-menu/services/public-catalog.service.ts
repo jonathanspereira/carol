@@ -175,6 +175,8 @@ export class PublicCatalogService {
         { comboPrice: c.comboPrice, discountPercent: c.discountPercent, includeOptional: false },
       );
 
+      const visibleItems = c.items.filter((ci) => ci.product.active && !ci.product.deletedAt);
+      const visibleOptionalProductIds = new Set(visibleItems.filter((ci) => ci.optional).map((ci) => ci.productId));
       const requiredAvailable = c.items
         .filter((ci) => !ci.optional)
         .every((ci) => this.isProductOrderable(ci.product, settings.allowNegativeStock));
@@ -183,14 +185,17 @@ export class PublicCatalogService {
         id: c.id,
         name: c.name,
         anchorProductId: c.anchorProductId,
-        choiceGroups: Array.isArray(c.choiceGroupsJson) ? c.choiceGroupsJson : [],
+        choiceGroups: (Array.isArray(c.choiceGroupsJson) ? c.choiceGroupsJson : []).map((group: any) => ({
+          ...group,
+          productIds: (Array.isArray(group.productIds) ? group.productIds : []).filter((id: string) => visibleOptionalProductIds.has(id)),
+        })).filter((group: any) => group.productIds.length > 0),
         description: c.description,
         imageUrl: c.imageUrl,
         comboPrice: calc.comboPrice.toFixed(2),
         individualTotal: calc.individualSaleTotal.toFixed(2),
         discount: calc.discount.toFixed(2),
         available: requiredAvailable && c.items.length > 0,
-        items: c.items.map((ci) => ({
+        items: visibleItems.map((ci) => ({
           id: ci.id,
           productId: ci.productId,
           quantity: Number(ci.quantity),
