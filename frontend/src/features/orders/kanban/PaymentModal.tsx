@@ -13,7 +13,8 @@ import { formatCurrency } from '@/lib/format';
 
 const METHODS = [{ value: 'PIX', label: 'PIX' }, { value: 'CASH', label: 'Dinheiro' }, { value: 'DEBIT_CARD', label: 'Débito' }, { value: 'CREDIT_CARD', label: 'Crédito' }];
 interface OrderItem { id: string; name: string; quantity: string; total: string; }
-interface Order { id: string; orderNumber: string; total: string; subtotal?: string; amountPaid: string; paymentStatus: string; couponCode?: string | null; couponDiscountAmount?: string; items: OrderItem[]; }
+interface ExistingPayment { id: string; method: string; amount: string; status: string; feeAmount?: string; createdAt?: string; }
+interface Order { id: string; orderNumber: string; total: string; subtotal?: string; amountPaid: string; paymentStatus: string; couponCode?: string | null; couponDiscountAmount?: string; items: OrderItem[]; payments?: ExistingPayment[]; }
 interface Split { method: string; amount: number; installments: number; }
 interface CouponQuote { couponCode: string; couponDiscountAmount: string; total: string; }
 
@@ -36,7 +37,9 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
   });
 
   const baseTotal = Number(order?.total ?? 0);
-  const paid = Number(order?.amountPaid ?? 0);
+  const confirmedPayments = (order?.payments ?? []).filter((payment) => ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(payment.status));
+  const paidFromPayments = confirmedPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const paid = Math.max(Number(order?.amountPaid ?? 0), paidFromPayments);
   const discountBase = Number(order?.subtotal ?? baseTotal);
   const manualDiscountAmount = !normalizedCoupon ? (discountType === 'PERCENT' ? discountBase * discount / 100 : discount) : 0;
   const previewTotal = normalizedCoupon ? (couponQuote ? Number(couponQuote.total) : baseTotal) : Math.max(0, baseTotal - manualDiscountAmount);
@@ -104,6 +107,8 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
         {normalizedCoupon && couponQuoteLoading && <p className="text-xs text-ink-muted">Validando cupom…</p>}
         {normalizedCoupon && couponQuoteError && <p className="text-xs text-danger">{couponQuoteError instanceof Error ? couponQuoteError.message : 'Cupom inválido'}</p>}
       </div>
+
+      {(order.payments?.length ?? 0) > 0 && <div><p className="mb-1 text-xs font-semibold uppercase text-ink-muted">Pagamentos já registrados</p><ul className="space-y-1 rounded-md border border-line p-2">{order.payments!.map((payment) => <li key={payment.id} className="flex items-center justify-between gap-2"><span>{METHODS.find((method) => method.value === payment.method)?.label ?? payment.method} <span className="text-xs text-ink-muted">· {payment.status === 'PAID' ? 'Confirmado' : payment.status === 'PENDING' ? 'Pendente de confirmação' : payment.status === 'PARTIALLY_REFUNDED' ? 'Parcialmente estornado' : payment.status === 'REFUNDED' ? 'Estornado' : payment.status}</span></span><span>{formatCurrency(Number(payment.amount))}</span></li>)}</ul></div>}
 
       <div><p className="mb-1 text-xs font-semibold uppercase text-ink-muted">Produtos do pedido</p><ul className="space-y-1 rounded-md border border-line p-2">{order.items.map((item) => <li key={item.id} className="flex justify-between gap-2"><span>{item.quantity}× {item.name}</span><span>{formatCurrency(item.total)}</span></li>)}</ul></div>
 
