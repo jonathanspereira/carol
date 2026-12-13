@@ -4,7 +4,6 @@ import { ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Prisma } from '@prisma/client';
-import { randomUUID } from 'crypto';
 import { PrismaService } from '../../database/prisma.service';
 import { CurrentTenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
@@ -105,31 +104,18 @@ class ProductsController {
 
   @Post('upload-image')
   @RequirePermissions('products.edit')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
   async uploadImage(
-    @CurrentTenant() companyId: string,
     @UploadedFile() file?: { buffer: Buffer; mimetype: string; size: number },
   ) {
     if (!file) throw new BadRequestException('Selecione uma imagem para enviar.');
     const allowedTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
     const extension = allowedTypes[file.mimetype];
     if (!extension) throw new BadRequestException('Formato inválido. Envie JPG, PNG ou WEBP.');
-    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('A imagem deve ter no máximo 5 MB.');
-    const storageUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'product-images';
-    if (!storageUrl || !serviceKey) throw new BadRequestException('Armazenamento de imagens não configurado no servidor.');
-    const objectPath = `${companyId}/${randomUUID()}.${extension}`;
-    const response = await fetch(`${storageUrl}/storage/v1/object/${bucket}/${objectPath}`, {
-      method: 'POST',
-      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': file.mimetype, 'x-upsert': 'false' },
-      body: file.buffer,
-    });
-    if (!response.ok) {
-      const detail = await response.text();
-      throw new BadRequestException(`Não foi possível salvar a imagem no armazenamento: ${detail.slice(0, 300)}`);
-    }
-    return { imageUrl: `${storageUrl}/storage/v1/object/public/${bucket}/${objectPath}` };
+    if (file.size > 2 * 1024 * 1024) throw new BadRequestException('A imagem deve ter no máximo 2 MB.');
+    // A imagem é convertida em Data URL e salva no campo imageUrl do produto (TEXT no PostgreSQL).
+    // Não há dependência de Storage externo; a validação de MIME evita tipos inesperados.
+    return { imageUrl: `data:${file.mimetype};base64,${file.buffer.toString('base64')}` };
   }
 
   @Get(':id')
