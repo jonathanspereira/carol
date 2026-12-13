@@ -419,7 +419,18 @@ export class OrderService {
     const discountTotal = money(lineDiscounts.plus(orderDiscountAmount));
     let total = money(subtotal.minus(discountTotal).plus(additionsTotal).plus(deliveryFee));
     if (total.isNegative()) total = money(0);
-    const { profit } = this.pricing.computeProfit(total, costTotal);
+    const orderCostSettings = await this.prisma.companySettings.findUnique({
+      where: { companyId },
+      select: { fixedCostAllocationPercent: true, taxRatePercent: true },
+    });
+    const fixedRate = toDecimal(orderCostSettings?.fixedCostAllocationPercent ?? 0).div(100);
+    const taxRate = toDecimal(orderCostSettings?.taxRatePercent ?? 0).div(100);
+    const profit = money(
+      total
+        .minus(costTotal)
+        .minus(total.times(fixedRate))
+        .minus(total.times(taxRate)),
+    );
 
     // optional coupon linkage (order-level discount + attribution); `couponCode: ''` clears
     let couponFields: { couponId?: string | null; couponCode?: string | null; couponDiscountAmount?: Decimal } = {};
@@ -749,6 +760,10 @@ export class OrderService {
     const customByProduct = new Map((item.comboItemCustomizations ?? []).map((c) => [c.productId, c]));
     let extraAdditionsPerUnit = new Decimal(0);
     let extraCostPerUnit = new Decimal(0);
+    let comboIngredientCost = new Decimal(0);
+    let comboPackagingCost = new Decimal(0);
+    let comboLaborCost = new Decimal(0);
+    let comboIndirectCost = new Decimal(0);
     const comboComponents: Array<{
       productId: string;
       name: string;
@@ -770,6 +785,12 @@ export class OrderService {
           throw new BadRequestException(`Estoque insuficiente para ${prod.name}`);
         }
       }
+
+      const componentQuantity = toDecimal(ci.quantity);
+      comboIngredientCost = comboIngredientCost.plus(toDecimal(prod.ingredientCost).times(componentQuantity));
+      comboPackagingCost = comboPackagingCost.plus(toDecimal(prod.packagingCost).times(componentQuantity));
+      comboLaborCost = comboLaborCost.plus(toDecimal(prod.laborCost).times(componentQuantity));
+      comboIndirectCost = comboIndirectCost.plus(toDecimal(prod.indirectCost).times(componentQuantity));
 
       const cust = customByProduct.get(prod.id);
       let varObj: { id: string; name: string; value: string } | undefined;
@@ -813,7 +834,10 @@ export class OrderService {
       { comboPrice: combo.comboPrice, discountPercent: combo.discountPercent, includeOptional: true },
     );
 
-    let comboCost = comboCalc.totalCost.plus(extraCostPerUnit);
+    // Keep the combo's cost breakdown aligned with the component products'
+    // technical sheets. Variation/add-on cost deltas are production costs.
+    comboIngredientCost = comboIngredientCost.plus(extraCostPerUnit);
+    let comboCost = money(comboIngredientCost.plus(comboPackagingCost).plus(comboLaborCost).plus(comboIndirectCost));
     if (item.wantsSache === false) {
       let sacheCost = new Decimal(0);
       for (const ci of includedItems) {
@@ -821,7 +845,9 @@ export class OrderService {
           (await this.getSachetCostPerUnit(companyId, ci.productId)).times(toDecimal(ci.quantity)),
         );
       }
-      comboCost = comboCost.minus(sacheCost).lt(0) ? new Decimal(0) : comboCost.minus(sacheCost);
+      const deduction = Decimal.min(sacheCost, comboIngredientCost);
+      comboIngredientCost = money(comboIngredientCost.minus(deduction));
+      comboCost = money(comboCost.minus(deduction));
     }
 
     return {
@@ -829,10 +855,10 @@ export class OrderService {
       unitPrice: comboCalc.comboPrice,
       unitCost: comboCost,
       additionsPerUnit: money(extraAdditionsPerUnit),
-      ingredientCost: comboCost,
-      packagingCost: new Decimal(0),
-      laborCost: new Decimal(0),
-      indirectCost: new Decimal(0),
+      ingredientCost: money(comboIngredientCost),
+      packagingCost: money(comboPackagingCost),
+      laborCost: money(comboLaborCost),
+      indirectCost: money(comboIndirectCost),
       customizationJson: {
         ...(typeof item.customization === 'object' && item.customization ? item.customization as Record<string, unknown> : {}),
         ...(item.wantsSache !== undefined ? { wantsSache: item.wantsSache } : {}),
