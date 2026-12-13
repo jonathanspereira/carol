@@ -95,6 +95,9 @@ export function SettingsEditor({ initialTab }: { initialTab?: string } = {}) {
   const [publicDescription, setPublicDescription] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
   const [bannerUrl, setBannerUrl] = useState('');
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [uploadingBrandImages, setUploadingBrandImages] = useState(false);
   const [contactPhone, setContactPhone] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [publicAddress, setPublicAddress] = useState('');
@@ -197,20 +200,29 @@ export function SettingsEditor({ initialTab }: { initialTab?: string } = {}) {
     return `/cardapio/${slug}`;
   }, [slugCheck, publicMenuSlug]);
 
-  const handleSavePublicMenu = (e: React.FormEvent) => {
+  const handleSavePublicMenu = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentMethods.length) {
       error('Selecione ao menos uma forma de pagamento aceita no cardápio.');
       return;
     }
-    saveMutation.mutate({
+    try {
+      setUploadingBrandImages(true);
+      const upload = async (file: File) => {
+        if (file.size > 5 * 1024 * 1024) throw new Error('A imagem deve ter no máximo 5 MB.');
+        const body = new FormData(); body.append('file', file);
+        return (await api.post<{ imageUrl: string }>('/settings/upload-image', body)).imageUrl;
+      };
+      const savedLogoUrl = logoFile ? await upload(logoFile) : logoUrl.trim() || null;
+      const savedBannerUrl = bannerFile ? await upload(bannerFile) : bannerUrl.trim() || null;
+      saveMutation.mutate({
       publicMenuEnabled,
       acceptingPublicOrders,
       publicMenuSlug: publicMenuSlug.trim() || null,
       businessName: businessName.trim() || undefined,
       publicDescription: publicDescription.trim() || null,
-      logoUrl: logoUrl.trim() || null,
-      bannerUrl: bannerUrl.trim() || null,
+      logoUrl: savedLogoUrl,
+      bannerUrl: savedBannerUrl,
       contactPhone: contactPhone.trim() || null,
       whatsappNumber: whatsappNumber.trim() || null,
       publicAddress: publicAddress.trim() || null,
@@ -222,7 +234,13 @@ export function SettingsEditor({ initialTab }: { initialTab?: string } = {}) {
       estimatedPrepMinutes: Math.max(1, Number(estimatedPrepMinutes) || 30),
       paymentMethodsJson: paymentMethods,
       businessHoursJson: hours,
-    });
+      });
+      setLogoFile(null); setBannerFile(null);
+    } catch (e) {
+      error(e instanceof Error ? e.message : 'Erro ao enviar imagem');
+    } finally {
+      setUploadingBrandImages(false);
+    }
   };
 
   const handleSaveCompany = (e: React.FormEvent) => {
@@ -378,20 +396,18 @@ export function SettingsEditor({ initialTab }: { initialTab?: string } = {}) {
                     placeholder="5581999999999"
                     disabled={!canManage}
                   />
-                  <Input
-                    label="URL do logotipo"
-                    value={logoUrl}
-                    onChange={(e) => setLogoUrl(e.target.value)}
-                    placeholder="https://..."
-                    disabled={!canManage}
-                  />
-                  <Input
-                    label="URL do banner / capa"
-                    value={bannerUrl}
-                    onChange={(e) => setBannerUrl(e.target.value)}
-                    placeholder="https://..."
-                    disabled={!canManage}
-                  />
+                  <div className="space-y-2">
+                    <label className="block text-sm font-medium">Foto de perfil do cardápio</label>
+                    {logoUrl && <img src={logoUrl} alt="Foto de perfil" className="h-20 w-20 rounded-full border object-cover" />}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!canManage} onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)} />
+                    {logoFile && <p className="text-xs text-ink-muted">{logoFile.name}</p>}
+                  </div>
+                  <div className="space-y-2">
+                    <label className="block text-sm font-medium">Imagem de capa do cardápio</label>
+                    {bannerUrl && <img src={bannerUrl} alt="Capa do cardápio" className="h-24 w-full rounded-md border object-cover" />}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!canManage} onChange={(e) => setBannerFile(e.target.files?.[0] ?? null)} />
+                    {bannerFile && <p className="text-xs text-ink-muted">{bannerFile.name}</p>}
+                  </div>
                   <div className="sm:col-span-2">
                     <Textarea
                       label="Descrição curta da loja"
@@ -489,7 +505,7 @@ export function SettingsEditor({ initialTab }: { initialTab?: string } = {}) {
 
               {canManage && (
                 <div className="flex justify-end">
-                  <Button type="submit" loading={saveMutation.isPending}>
+                  <Button type="submit" loading={saveMutation.isPending || uploadingBrandImages}>
                     Salvar configurações do cardápio
                   </Button>
                 </div>
