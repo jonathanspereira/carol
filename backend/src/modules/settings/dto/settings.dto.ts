@@ -51,7 +51,7 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() @MaxLength(20) cnpj?: string;
   @IsOptional() @IsEmail() @MaxLength(160) email?: string;
   @IsOptional() @IsString() @MaxLength(300) address?: string;
-  @IsOptional() @IsString() @MaxLength(500) logoUrl?: string;
+  @IsOptional() @IsString() @MaxLength(7_000_000) logoUrl?: string;
   @IsOptional() @IsString() @MaxLength(10) currency?: string;
   @IsOptional() @IsString() @MaxLength(60) timezone?: string;
   @IsOptional() @IsString() @MaxLength(20) locale?: string;
@@ -79,7 +79,7 @@ export class UpdateSettingsDto {
   // Public online menu configuration
   @IsOptional() @IsBoolean() publicMenuEnabled?: boolean;
   @IsOptional() @IsString() @MaxLength(100) publicMenuSlug?: string | null;
-  @IsOptional() @IsString() @MaxLength(500) bannerUrl?: string | null;
+  @IsOptional() @IsString() @MaxLength(7_000_000) bannerUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(600) publicDescription?: string | null;
   @IsOptional() @IsString() @MaxLength(30) contactPhone?: string | null;
   @IsOptional() @IsString() @MaxLength(30) whatsappNumber?: string | null;
