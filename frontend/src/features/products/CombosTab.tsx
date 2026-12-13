@@ -122,10 +122,12 @@ export function CombosTab() {
     mutationFn: async () => {
       let finalImageUrl = imageUrl.trim() || null;
       if (imageFile) {
-        const formData = new FormData();
-        formData.append('file', imageFile);
-        const uploaded = await api.post<{ imageUrl: string }>('/products/upload-image', formData);
-        finalImageUrl = uploaded.imageUrl;
+        finalImageUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Não foi possível ler a imagem.'));
+          reader.onerror = () => reject(new Error('Erro ao carregar a imagem.'));
+          reader.readAsDataURL(imageFile);
+        });
       }
       const payload = {
         name: name.trim(),
