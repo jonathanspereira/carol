@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Tabs } from '@/components/ui/Tabs';
 import { Input } from '@/components/ui/Input';
@@ -133,6 +133,8 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [salePrice, setSalePrice] = useState('');
   const [active, setActive] = useState(true);
@@ -154,6 +156,7 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
       setName(product.name);
       setDescription(product.description ?? '');
       setImageUrl(product.imageUrl ?? '');
+      setImageFile(null);
       setCategoryId(product.categoryId ?? '');
       setSalePrice(String(product.salePrice));
       setActive(product.active);
@@ -162,6 +165,22 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
       setAllowsAddons(product.allowsAddons);
     }
   }, [product]);
+
+  useEffect(() => {
+    if (!imageFile) { setImagePreview(''); return; }
+    const preview = URL.createObjectURL(imageFile);
+    setImagePreview(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [imageFile]);
+
+  const uploadImage = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return api.post<{ imageUrl: string }>('/products/upload-image', formData);
+    },
+    onError: (e) => error(e instanceof Error ? e.message : 'Erro ao enviar imagem'),
+  });
 
   const totalCost = Number(product?.totalCost ?? 0);
   const fixedRate = Number(pricingSettings?.fixedCostAllocationPercent ?? 0) / 100;
@@ -228,13 +247,24 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                   </p>
                   <p className="mt-1 text-xs text-ink-muted">Lucro estimado: <strong className={estimatedProfit >= 0 ? 'text-emerald-700' : 'text-danger'}>{formatCurrency(estimatedProfit)}</strong> ({estimatedProfitPercent.toFixed(1)}%)</p>
                 </div>
-                <div className="sm:col-span-2">
-                  <Input
-                    label="URL da imagem"
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://..."
-                  />
+                <div className="sm:col-span-2 space-y-2">
+                  <label className="block text-sm font-medium">Foto do produto no cardápio</label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {(imagePreview || imageUrl) ? (
+                      <img src={imagePreview || imageUrl} alt="Prévia do produto" className="h-24 w-24 rounded-lg border border-line object-cover" />
+                    ) : (
+                      <div className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed border-line bg-surface-muted text-ink-muted"><Upload size={22} /></div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-surface-muted">
+                        <Upload size={16} /> Escolher foto
+                        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} />
+                      </label>
+                      {(imageFile || imageUrl) && <Button type="button" size="sm" variant="secondary" onClick={() => { setImageFile(null); setImageUrl(''); }}><X size={15} /> Remover foto</Button>}
+                    </div>
+                  </div>
+                  <p className="text-xs text-ink-muted">Envie JPG, PNG ou WEBP de até 5 MB. A foto será armazenada e exibida no cardápio online.</p>
+                  {imageFile && <p className="text-xs text-ink-muted">Selecionada: {imageFile.name}</p>}
                 </div>
                 <div className="sm:col-span-2">
                   <Textarea
@@ -256,20 +286,25 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
               <div className="mt-4 flex justify-end">
                 <Button
                   size="sm"
-                  loading={saveProduct.isPending}
-                  onClick={() =>
+                  loading={saveProduct.isPending || uploadImage.isPending}
+                  onClick={async () => {
+                    let savedImageUrl = imageUrl.trim() || null;
+                    if (imageFile) {
+                      const uploaded = await uploadImage.mutateAsync(imageFile);
+                      savedImageUrl = uploaded.imageUrl;
+                    }
                     saveProduct.mutate({
                       name,
                       description: description.trim() || null,
-                      imageUrl: imageUrl.trim() || null,
+                      imageUrl: savedImageUrl,
                       categoryId: categoryId || null,
                       salePrice: Number(salePrice),
                       active,
                       available,
                       supportsHalfAndHalf,
                       allowsAddons,
-                    })
-                  }
+                    });
+                  }}
                 >
                   Salvar produto
                 </Button>
