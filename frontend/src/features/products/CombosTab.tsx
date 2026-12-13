@@ -100,6 +100,8 @@ export function CombosTab() {
   const beverageCategoryIds = productCategories
     .filter((category) => /bebida|refrigerante/i.test(category.name))
     .map((category) => category.id);
+  const pizzaCategoryIds = productCategories.filter((category) => /pizza/i.test(category.name)).map((category) => category.id);
+  const pizzaProducts = products.filter((product) => product.active !== false && !!product.categoryId && pizzaCategoryIds.includes(product.categoryId));
   const beverageProducts = products.filter(
     (product) => product.active !== false && !!product.categoryId && beverageCategoryIds.includes(product.categoryId),
   );
@@ -259,7 +261,7 @@ export function CombosTab() {
 
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div><p className="text-sm font-semibold">Estrutura do combo</p><p className="text-xs text-ink-muted">A pizza fica fixa como item âncora do combo. Configure nos grupos apenas as bebidas que o cliente poderá escolher.</p></div>
-            <Select label="Item âncora (principal)" value={anchorProductId} onChange={(e) => setAnchorProductId(e.target.value)} options={[{ value: '', label: 'Selecione a pizza fixa do combo...' }, ...items.filter((i) => !i.optional && i.productId).map((i) => ({ value: i.productId, label: products.find((p) => p.id === i.productId)?.name ?? i.productId }))]} />
+            <Select label="Item âncora (principal)" value={anchorProductId} onChange={(e) => setAnchorProductId(e.target.value)} options={[{ value: '', label: 'Selecione a pizza fixa do combo...' }, ...items.filter((i) => !i.optional && i.productId && pizzaProducts.some((p) => p.id === i.productId)).map((i) => ({ value: i.productId, label: products.find((p) => p.id === i.productId)?.name ?? i.productId }))]} />
             {choiceGroups.map((group, idx) => <div key={group.id} className="space-y-2 rounded-md border border-line bg-surface-subtle p-3">
               <div className="flex items-end gap-2"><div className="flex-1"><Input label={`Grupo ${idx + 1}`} value={group.name} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, name: e.target.value } : g))} placeholder="Ex.: Escolha a bebida" /></div><Button size="sm" variant="outline" onClick={() => setChoiceGroups((prev) => prev.filter((g) => g.id !== group.id))}><Trash2 className="h-4 w-4" /></Button></div>
               <div className="grid grid-cols-3 gap-2"><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={group.required} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, required: e.target.checked, minSelect: e.target.checked ? Math.max(1, g.minSelect) : 0 } : g))} />Obrigatório</label><Input label="Mínimo" type="number" min="0" value={group.minSelect} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, minSelect: Number(e.target.value) } : g))} /><Input label="Máximo" type="number" min="1" value={group.maxSelect} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, maxSelect: Number(e.target.value) } : g))} /></div>
