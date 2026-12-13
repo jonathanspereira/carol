@@ -24,7 +24,7 @@ export function ComboCard({ combo, canOrder, onSelect }: ComboCardProps) {
         combo.available ? 'hover:border-brand-300' : 'opacity-75',
       )}
     >
-      <div className="flex gap-3 p-4">
+      <div className="flex flex-col gap-3 p-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone="brand" className="text-[10px]">
@@ -69,7 +69,7 @@ export function ComboCard({ combo, canOrder, onSelect }: ComboCardProps) {
           </div>
         </div>
 
-        <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-muted">
+        <div className="relative h-48 w-full shrink-0 overflow-hidden rounded-lg border border-line bg-surface-muted">
           {combo.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
