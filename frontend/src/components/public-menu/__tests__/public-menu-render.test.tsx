@@ -26,6 +26,7 @@ const sampleMenu: PublicMenuResponse = {
     pickupEnabled: true,
     minimumOrderAmount: '20.00',
     deliveryFee: '6.00',
+    deliveryCondominiums: [],
     freeDeliveryThreshold: '80.00',
     estimatedPrepMinutes: 35,
     acceptedPaymentMethods: ['PIX', 'CASH', 'CREDIT_CARD'],
