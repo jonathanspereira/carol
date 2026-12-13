@@ -51,7 +51,7 @@ d('CAROL acceptance scenarios (DB)', () => {
 
   // Acceptance #3: order can be delivered without payment; #4 partial != paid; order vs payment independent
   it('order status independent of payment status', async () => {
-    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma), { awardForPaidOrder: async () => undefined, reverseForRefund: async () => undefined } as never);
+    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma));
     const created = (await orderService.create(companyA, userA, { orderType: 'PICKUP', items: [{ name: 'Item', quantity: 1 }], status: 'PENDING' })) as { id: string };
     // manually set a unit price product-free item has 0 price; just check status transitions independent
     await orderService.setStatus(companyA, userA, created.id, 'DELIVERED');
@@ -63,7 +63,7 @@ d('CAROL acceptance scenarios (DB)', () => {
   // Acceptance #12: duplicate payment requests do not create duplicate entries
   it('idempotent payment creation', async () => {
     const payments = new PaymentService(prisma, new CardFeeCalculationService(), new PaymentCalculationService(), new RefundService(new PaymentCalculationService()), new AuditService(prisma), { awardForPaidOrder: async () => undefined, reverseForRefund: async () => undefined } as never);
-    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma), { awardForPaidOrder: async () => undefined, reverseForRefund: async () => undefined } as never);
+    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma));
     // product with price
     const product = await prisma.product.create({ data: { companyId: companyA, name: 'P', salePrice: '10.00' } });
     const order = (await orderService.create(companyA, userA, { orderType: 'PICKUP', items: [{ productId: product.id, quantity: 1 }], status: 'CONFIRMED' })) as { id: string };
@@ -76,7 +76,7 @@ d('CAROL acceptance scenarios (DB)', () => {
 
   // Acceptance #8: ingredient price changes do not alter historical costs
   it('historical cost snapshot immutable', async () => {
-    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma), { awardForPaidOrder: async () => undefined, reverseForRefund: async () => undefined } as never);
+    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma));
     const product = await prisma.product.create({ data: { companyId: companyA, name: 'Costed', salePrice: '10.00', totalCost: '4.00' } });
     const order = (await orderService.create(companyA, userA, { orderType: 'PICKUP', items: [{ productId: product.id, quantity: 1 }], status: 'CONFIRMED' })) as { id: string };
     const before = await prisma.orderItem.findFirstOrThrow({ where: { orderId: order.id }, include: { snapshot: true } });
@@ -90,7 +90,7 @@ d('CAROL acceptance scenarios (DB)', () => {
 
   // Acceptance #10: repeated status updates do not deduct stock twice
   it('inventory deducted once; repeated status updates no double deduction', async () => {
-    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma), { awardForPaidOrder: async () => undefined, reverseForRefund: async () => undefined } as never);
+    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma));
     const product = await prisma.product.create({ data: { companyId: companyA, name: 'Stocked', salePrice: '10.00', trackStock: true } });
     const inv = await prisma.inventory.create({ data: { companyId: companyA, target: 'PRODUCT', productId: product.id, currentQuantity: 10 } });
     const order = (await orderService.create(companyA, userA, { orderType: 'PICKUP', items: [{ productId: product.id, quantity: 3 }], status: 'CONFIRMED' })) as { id: string };
@@ -117,7 +117,7 @@ d('CAROL acceptance scenarios (DB)', () => {
   // Acceptance #5 + #6: multiple payment methods; card fee recorded without changing advertised price
   it('split payments + card fee expense, advertised price preserved', async () => {
     const payments = new PaymentService(prisma, new CardFeeCalculationService(), new PaymentCalculationService(), new RefundService(new PaymentCalculationService()), new AuditService(prisma), { awardForPaidOrder: async () => undefined, reverseForRefund: async () => undefined } as never);
-    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma), { awardForPaidOrder: async () => undefined, reverseForRefund: async () => undefined } as never);
+    const orderService = new OrderService(prisma, new OrderPricingService(), new HalfAndHalfPricingService(), new InventoryDeductionService(), new AuditService(prisma));
     const product = await prisma.product.create({ data: { companyId: companyA, name: 'Split', salePrice: '100.00' } });
     const order = (await orderService.create(companyA, userA, { orderType: 'PICKUP', items: [{ productId: product.id, quantity: 1 }], status: 'CONFIRMED' })) as { id: string };
     const orderBefore = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
