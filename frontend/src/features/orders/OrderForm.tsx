@@ -50,7 +50,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
     onSubmit({
       customerId, orderType, deliveryFee, notes,
       ...(orderType === 'DELIVERY' ? { deliveryAddress: { street: 'Condomínio', neighborhood: condominium.trim(), number: unit.trim() } } : {}),
-      orderDiscount, orderDiscountType, calculatedTotal: total,
+      orderDiscount, orderDiscountType,
       couponCode: couponCode.trim() || undefined,
       items: valid.map((i) => ({ ...(i.comboId ? { comboId: i.comboId } : { productId: i.productId }), quantity: i.quantity })),
       status: initialStatus,
