@@ -19,3 +19,14 @@ install `npm install` · dev `npm run dev` · **migrate `npx prisma migrate depl
 **Deploy**: Render Docker `backend/Dockerfile` (`prisma migrate deploy` + start, health `/api/v1/health`; `render.yaml` Blueprint included) + Vercel root `frontend`. Supabase `DATABASE_URL` (pooled :6543 + `pgbouncer=true`) + `DIRECT_URL` (**session pooler :5432 `aws-0-REGIAO.pooler.supabase.com`, NOT `db.<ref>.supabase.co`**; user `postgres.<ref>`). Full steps: `docs/DEPLOYMENT.md`.
 ## Docs
 `docs/ARCHITECTURE.md` `DATABASE.md` `API.md` `SECURITY.md` `DEPLOYMENT.md` `BUSINESS_RULES.md`. Swagger `/api/v1/docs`.
+
+
+## Fotos dos produtos no cardápio
+
+O upload das fotos usa o Supabase Storage. No projeto Supabase, crie um bucket chamado `product-images` e marque-o como **Public bucket** para que o cardápio consiga exibir as imagens. No serviço do backend no Render, configure as variáveis:
+
+- `SUPABASE_URL`: URL do projeto Supabase.
+- `SUPABASE_SERVICE_ROLE_KEY`: chave de serviço (mantenha somente no backend; nunca use prefixo `NEXT_PUBLIC_`).
+- `SUPABASE_STORAGE_BUCKET`: `product-images` (opcional, pois este é o padrão).
+
+O endpoint aceita imagens JPG, PNG e WEBP de até 5 MB e organiza os arquivos por empresa.
