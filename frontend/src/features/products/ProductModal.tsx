@@ -135,6 +135,14 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
   const [imageUrl, setImageUrl] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState('');
+  const handleImageSelection = (file?: File) => {
+    if (!file) { setImageFile(null); return; }
+    if (file.size > 5 * 1024 * 1024) {
+      error('A imagem deve ter no máximo 5 MB.');
+      return;
+    }
+    setImageFile(file);
+  };
   const [categoryId, setCategoryId] = useState('');
   const [salePrice, setSalePrice] = useState('');
   const [active, setActive] = useState(true);
@@ -258,12 +266,12 @@ export function ProductModal({ productId, open, onClose }: { productId: string |
                     <div className="flex flex-wrap gap-2">
                       <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-surface-muted">
                         <Upload size={16} /> Escolher foto
-                        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} />
+                        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => handleImageSelection(e.target.files?.[0])} />
                       </label>
                       {(imageFile || imageUrl) && <Button type="button" size="sm" variant="secondary" onClick={() => { setImageFile(null); setImageUrl(''); }}><X size={15} /> Remover foto</Button>}
                     </div>
                   </div>
-                  <p className="text-xs text-ink-muted">Envie JPG, PNG ou WEBP de até 2 MB. A imagem será armazenada como Base64 no banco de dados e exibida no cardápio online.</p>
+                  <p className="text-xs text-ink-muted">Envie JPG, PNG ou WEBP de até 5 MB. A imagem será armazenada como Base64 no banco de dados e exibida no cardápio online.</p>
                   {imageFile && <p className="text-xs text-ink-muted">Selecionada: {imageFile.name}</p>}
                 </div>
                 <div className="sm:col-span-2">
