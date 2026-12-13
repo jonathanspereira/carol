@@ -1,7 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -40,6 +40,11 @@ interface Product {
   id: string;
   name: string;
   salePrice: string;
+  totalCost?: string;
+  ingredientCost?: string;
+  packagingCost?: string;
+  laborCost?: string;
+  indirectCost?: string;
   categoryId?: string | null;
   active?: boolean;
 }
@@ -53,6 +58,8 @@ export function CombosTab() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState('');
   const [comboPrice, setComboPrice] = useState('');
   const [discountPercent, setDiscountPercent] = useState('0');
   const [channelPrices, setChannelPrices] = useState<Record<string, string>>({ DELIVERY: '', PICKUP: '', IFOOD: '', FOOD_99: '', KEETA: '' });
@@ -60,6 +67,20 @@ export function CombosTab() {
   const [items, setItems] = useState<ComboItemRow[]>([]);
   const [anchorProductId, setAnchorProductId] = useState('');
   const [choiceGroups, setChoiceGroups] = useState<Array<{ id: string; name: string; required: boolean; minSelect: number; maxSelect: number; productIds: string[] }>>([]);
+
+  useEffect(() => {
+    if (!imageFile) { setImagePreview(''); return; }
+    const preview = URL.createObjectURL(imageFile);
+    setImagePreview(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [imageFile]);
+
+  const handleImageSelection = (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { error('Escolha uma imagem JPG, PNG ou WEBP.'); return; }
+    if (file.size > 5 * 1024 * 1024) { error('A imagem deve ter no máximo 5 MB.'); return; }
+    setImageFile(file);
+  };
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['combos'],
@@ -83,12 +104,31 @@ export function CombosTab() {
     (product) => product.active !== false && !!product.categoryId && beverageCategoryIds.includes(product.categoryId),
   );
 
+  const { data: pricingSettings } = useQuery({
+    queryKey: ['settings'],
+    enabled: open,
+    queryFn: () => api.get<{ fixedCostAllocationPercent?: number | string; taxRatePercent?: number | string }>('/settings'),
+  });
+  const fixedRate = Number(pricingSettings?.fixedCostAllocationPercent ?? 0) / 100;
+  const taxRate = Number(pricingSettings?.taxRatePercent ?? 0) / 100;
+  const fixedItems = items.filter((item) => item.productId && !item.optional);
+  const fixedSaleTotal = fixedItems.reduce((sum, item) => sum + Number(products.find((p) => p.id === item.productId)?.salePrice ?? 0) * item.quantity, 0);
+  const fixedCostTotal = fixedItems.reduce((sum, item) => sum + Number(products.find((p) => p.id === item.productId)?.totalCost ?? 0) * item.quantity, 0);
+  const baseComboPrice = comboPrice.trim() ? Number(comboPrice) : fixedSaleTotal * (1 - Number(discountPercent || 0) / 100);
+
   const saveCombo = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      let finalImageUrl = imageUrl.trim() || null;
+      if (imageFile) {
+        const formData = new FormData();
+        formData.append('file', imageFile);
+        const uploaded = await api.post<{ imageUrl: string }>('/products/upload-image', formData);
+        finalImageUrl = uploaded.imageUrl;
+      }
       const payload = {
         name: name.trim(),
         description: description.trim() || null,
-        imageUrl: imageUrl.trim() || null,
+        imageUrl: finalImageUrl,
         comboPrice: comboPrice.trim() ? Number(comboPrice) : null,
         discountPercent: Number(discountPercent) || 0,
         channelPrices: Object.fromEntries(Object.entries(channelPrices).map(([key, value]) => [key, value.trim() ? Number(value) : null])),
@@ -103,6 +143,7 @@ export function CombosTab() {
       success('Combo salvo!');
       qc.invalidateQueries({ queryKey: ['combos'] });
       setOpen(false);
+      setImageFile(null);
     },
     onError: (e) => error(e instanceof Error ? e.message : 'Erro ao salvar combo'),
   });
@@ -112,6 +153,7 @@ export function CombosTab() {
     setName('');
     setDescription('');
     setImageUrl('');
+    setImageFile(null);
     setComboPrice('');
     setDiscountPercent('0');
     setChannelPrices({ DELIVERY: '', PICKUP: '', IFOOD: '', FOOD_99: '', KEETA: '' });
@@ -127,6 +169,7 @@ export function CombosTab() {
     setName(c.name);
     setDescription(c.description ?? '');
     setImageUrl(c.imageUrl ?? '');
+    setImageFile(null);
     setComboPrice(c.comboPrice ?? '');
     setDiscountPercent(String(c.discountPercent ?? '0'));
     setChannelPrices(Object.fromEntries(['DELIVERY','PICKUP','IFOOD','FOOD_99','KEETA'].map((key) => [key, c.channelPrices?.[key] == null ? '' : String(c.channelPrices[key])] )));
@@ -195,7 +238,18 @@ export function CombosTab() {
             <Input label="Nome do combo" value={name} onChange={(e) => setName(e.target.value)} />
             <Input label="Preço fixo (R$, opcional)" type="number" step="0.01" value={comboPrice} onChange={(e) => setComboPrice(e.target.value)} />
             <Input label="Desconto (% se sem preço fixo)" type="number" step="0.01" value={discountPercent} onChange={(e) => setDiscountPercent(e.target.value)} />
-            <Input label="URL da imagem" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
+            <div className="space-y-2">
+              <label className="block text-sm font-medium">Foto do combo no cardápio</label>
+              <div className="flex flex-wrap items-center gap-3">
+                {(imagePreview || imageUrl) ? <img src={imagePreview || imageUrl} alt="Prévia do combo" className="h-24 w-24 rounded-lg border border-line object-cover" /> : <div className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed border-line bg-surface-muted text-ink-muted"><Upload size={22} /></div>}
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-surface-muted"><Upload size={16} /> Escolher foto<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => handleImageSelection(e.target.files?.[0])} /></label>
+                  {(imageFile || imageUrl) && <Button type="button" size="sm" variant="secondary" onClick={() => { setImageFile(null); setImageUrl(''); }}><X size={15} /> Remover foto</Button>}
+                </div>
+              </div>
+              <p className="text-xs text-ink-muted">JPG, PNG ou WEBP de até 5 MB. A imagem será armazenada no banco de dados.</p>
+              {imageFile && <p className="text-xs text-ink-muted">Selecionada: {imageFile.name}</p>}
+            </div>
             <div className="sm:col-span-2">
               <Textarea label="Descrição" value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
@@ -238,6 +292,32 @@ export function CombosTab() {
               </div>
             </div>)}
             <Button size="sm" variant="outline" onClick={() => setChoiceGroups((prev) => [...prev, { id: `group-${Date.now()}`, name: '', required: true, minSelect: 1, maxSelect: 1, productIds: [] }])}>+ Adicionar grupo de escolha</Button>
+          </div>
+          <div className="space-y-2 rounded-lg border border-line p-3">
+            <p className="text-sm font-semibold">Custos e lucro estimado</p>
+            <p className="text-xs text-ink-muted">Considera os itens fixos e a bebida escolhida, além dos percentuais configurados para despesas fixas e impostos.</p>
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <div><span className="text-ink-muted">Preço base do combo</span><p className="font-semibold">{formatCurrency(baseComboPrice)}</p></div>
+              <div><span className="text-ink-muted">Custo dos itens fixos</span><p className="font-semibold">{formatCurrency(fixedCostTotal)}</p></div>
+            </div>
+            {beverageProducts.filter((p) => choiceGroups.some((g) => g.productIds.includes(p.id))).map((p) => {
+              const drinkCost = Number(p.totalCost ?? 0);
+              const totalCost = fixedCostTotal + drinkCost;
+              const price = baseComboPrice + Number(items.find((item) => item.productId === p.id)?.priceDelta ?? 0);
+              const fixedExpense = price * fixedRate;
+              const taxes = price * taxRate;
+              const profit = price - totalCost - fixedExpense - taxes;
+              return <div key={p.id} className="rounded-md bg-surface-subtle p-2 text-xs">
+                <p className="font-semibold">{p.name}</p>
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  <span>Insumos: {formatCurrency(Number(p.ingredientCost ?? 0))}</span><span>Embalagem: {formatCurrency(Number(p.packagingCost ?? 0))}</span>
+                  <span>Mão de obra: {formatCurrency(Number(p.laborCost ?? 0))}</span><span>Indiretos: {formatCurrency(Number(p.indirectCost ?? 0))}</span>
+                  <span>Custo total: {formatCurrency(totalCost)}</span><span>Preço estimado: {formatCurrency(price)}</span>
+                </div>
+                <p className={profit >= 0 ? "mt-1 font-semibold text-emerald-700" : "mt-1 font-semibold text-danger"}>Lucro estimado: {formatCurrency(profit)} ({price > 0 ? (profit / price * 100).toFixed(1) : '0.0'}%)</p>
+              </div>;
+            })}
+            <p className="text-xs text-ink-muted">Estimativa sem taxa de cartão; o lucro final varia conforme o meio de pagamento e o canal.</p>
           </div>
           <div className="space-y-2 border-t border-line pt-3">
             <p className="text-xs font-semibold uppercase text-ink-muted">Itens do combo</p>
