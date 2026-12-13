@@ -104,7 +104,7 @@ class ProductsController {
 
   @Post('upload-image')
   @RequirePermissions('products.edit')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
   async uploadImage(
     @UploadedFile() file?: { buffer: Buffer; mimetype: string; size: number },
   ) {
@@ -112,7 +112,7 @@ class ProductsController {
     const allowedTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
     const extension = allowedTypes[file.mimetype];
     if (!extension) throw new BadRequestException('Formato inválido. Envie JPG, PNG ou WEBP.');
-    if (file.size > 2 * 1024 * 1024) throw new BadRequestException('A imagem deve ter no máximo 2 MB.');
+    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('A imagem deve ter no máximo 5 MB.');
     // A imagem é convertida em Data URL e salva no campo imageUrl do produto (TEXT no PostgreSQL).
     // Não há dependência de Storage externo; a validação de MIME evita tipos inesperados.
     return { imageUrl: `data:${file.mimetype};base64,${file.buffer.toString('base64')}` };
