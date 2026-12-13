@@ -92,6 +92,13 @@ class CombosController {
     const uniqueProductIds = [...new Set(dto.items.map((i) => i.productId))];
     if (!dto.anchorProductId) throw new BadRequestException('Defina o item âncora do combo.');
     if (!dto.items.some((i) => i.productId === dto.anchorProductId && !i.optional)) throw new BadRequestException('O item âncora deve ser um item fixo do combo.');
+    const anchorProduct = await this.prisma.product.findFirst({
+      where: { id: dto.anchorProductId, companyId, active: true, deletedAt: null },
+      select: { category: { select: { name: true, type: true } } },
+    });
+    if (anchorProduct?.category?.type !== 'PRODUCT' || !/pizza/i.test(anchorProduct.category.name)) {
+      throw new BadRequestException('O item principal fixo do combo deve ser uma pizza ativa.');
+    }
     const optionalIds = new Set(dto.items.filter((i) => i.optional).map((i) => i.productId));
     for (const group of dto.choiceGroups ?? []) {
       if (!group.id || !group.name?.trim() || !Array.isArray(group.productIds) || !group.productIds.length) throw new BadRequestException('Cada grupo precisa de nome e ao menos uma opção.');
