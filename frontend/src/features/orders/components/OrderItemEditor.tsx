@@ -9,8 +9,15 @@ import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 interface SelectableProduct { id: string; name: string; salePrice: string; sku?: string; }
-interface SelectableCombo { id: string; name: string; comboPrice?: string | null; discountPercent?: string | number; active: boolean; }
+interface SelectableCombo { id: string; name: string; comboPrice?: string | null; discountPercent?: string | number; active: boolean; items?: Array<{ quantity: string | number; optional?: boolean; product: { salePrice: string | number } }>; }
 export interface OrderItemDraft { productId: string; comboId?: string; name?: string; salePrice?: string; quantity: number; }
+
+function getComboPrice(combo: SelectableCombo): string {
+  if (combo.comboPrice != null) return String(combo.comboPrice);
+  const individualTotal = (combo.items ?? []).filter((item) => !item.optional).reduce((sum, item) => sum + Number(item.product?.salePrice ?? 0) * Number(item.quantity ?? 0), 0);
+  const discounted = individualTotal * (1 - Number(combo.discountPercent ?? 0) / 100);
+  return (Math.round((discounted + Number.EPSILON) * 100) / 100).toFixed(2);
+}
 
 function extractProducts(response: unknown): SelectableProduct[] {
   if (Array.isArray(response)) return response as SelectableProduct[];
@@ -78,9 +85,9 @@ export function OrderItemEditor({ item, onChange, onRemove }: { item: OrderItemD
                 ))}
                 {!combosLoading && matchingCombos.map((combo) => (
                   <li key={`combo-${combo.id}`}>
-                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-muted" onClick={() => { onChange({ ...item, productId: '', comboId: combo.id, name: combo.name, salePrice: combo.comboPrice ?? '0' }); setOpen(false); setSearch(''); }}>
+                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-muted" onClick={() => { onChange({ ...item, productId: '', comboId: combo.id, name: combo.name, salePrice: getComboPrice(combo) }); setOpen(false); setSearch(''); }}>
                       <span className="min-w-0 truncate">{combo.name}<span className="ml-2 text-xs text-ink-subtle">Combo</span></span>
-                      <span className="shrink-0 text-ink-muted">{combo.comboPrice ? formatCurrency(combo.comboPrice) : `${combo.discountPercent ?? 0}% de desconto`}</span>
+                      <span className="shrink-0 text-ink-muted">{formatCurrency(getComboPrice(combo))}</span>
                     </button>
                   </li>
                 ))}
