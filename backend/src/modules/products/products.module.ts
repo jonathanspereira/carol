@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, Get, Module, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Module, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -99,6 +100,35 @@ class ProductsController {
     if (products.length !== dto.productIds.length) throw new BadRequestException('A lista contém produtos inválidos.');
     await this.prisma.$transaction(dto.productIds.map((id, index) => this.prisma.product.updateMany({ where: { id, companyId }, data: { sortOrder: index } })));
     return { updated: true };
+  }
+
+  @Post('upload-image')
+  @RequirePermissions('products.edit')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  async uploadImage(
+    @CurrentTenant() companyId: string,
+    @UploadedFile() file?: { buffer: Buffer; mimetype: string; size: number },
+  ) {
+    if (!file) throw new BadRequestException('Selecione uma imagem para enviar.');
+    const allowedTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+    const extension = allowedTypes[file.mimetype];
+    if (!extension) throw new BadRequestException('Formato inválido. Envie JPG, PNG ou WEBP.');
+    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('A imagem deve ter no máximo 5 MB.');
+    const storageUrl = process.env.SUPABASE_URL?.replace(/\\/$/, '');
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'product-images';
+    if (!storageUrl || !serviceKey) throw new BadRequestException('Armazenamento de imagens não configurado no servidor.');
+    const objectPath = `${companyId}/${crypto.randomUUID()}.${extension}`;
+    const response = await fetch(`${storageUrl}/storage/v1/object/${bucket}/${objectPath}`, {
+      method: 'POST',
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': file.mimetype, 'x-upsert': 'false' },
+      body: file.buffer,
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new BadRequestException(`Não foi possível salvar a imagem no armazenamento: ${detail.slice(0, 300)}`);
+    }
+    return { imageUrl: `${storageUrl}/storage/v1/object/public/${bucket}/${objectPath}` };
   }
 
   @Get(':id')
