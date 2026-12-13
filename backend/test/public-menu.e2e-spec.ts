@@ -135,6 +135,9 @@ describe('Public Menu HTTP integration (Guards + DTO ValidationPipe + Isolation)
     auditLog: { create: jest.fn() },
     $transaction: jest.fn().mockImplementation(async (cb: (tx: unknown) => unknown) => {
       const tx = {
+        customerAccount: {
+          findFirst: jest.fn().mockResolvedValue(null),
+        },
         customer: {
           findFirst: jest.fn().mockResolvedValue(null),
           create: jest.fn().mockResolvedValue({ id: 'cust-1', name: 'Ana Paula', phone: '81999990001' }),
