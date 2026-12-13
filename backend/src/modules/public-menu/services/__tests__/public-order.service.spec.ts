@@ -58,6 +58,7 @@ describe('PublicOrderService', () => {
     const createdPayments: Record<string, unknown>[] = [];
 
     const tx = {
+      customerAccount: { findFirst: jest.fn().mockResolvedValue(null) },
       customer: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({ id: 'cust-1', name: 'Maria', phone: '81999998888' }),
