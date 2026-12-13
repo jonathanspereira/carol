@@ -24,6 +24,14 @@ export function StoreData() {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsPayload>('/settings') });
   const [form, setForm] = useState<SettingsPayload>({});
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const uploadImage = async (file: File) => {
+    if (file.size > 5 * 1024 * 1024) throw new Error('A imagem deve ter no máximo 5 MB.');
+    const body = new FormData(); body.append('file', file);
+    return api.post<{ imageUrl: string }>('/settings/upload-image', body);
+  };
   useEffect(() => { if (data) setForm({ ...data }); }, [data]);
   const set = <K extends keyof SettingsPayload>(k: K, v: SettingsPayload[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -37,7 +45,12 @@ export function StoreData() {
     e.preventDefault(); setValidationError(null);
     if (form.email && !EMAIL_RE.test(form.email.trim())) { setValidationError('E-mail inválido.'); return; }
     if (form.publicMenuSlug && form.publicMenuSlug.trim() && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.publicMenuSlug.trim())) { setValidationError('Slug público inválido (letras minúsculas, números e hífens).'); return; }
-    save.mutate({
+    (async () => {
+      try {
+        setUploadingImage(true);
+        const logo = logoFile ? (await uploadImage(logoFile)).imageUrl : form.logoUrl ?? null;
+        const banner = bannerFile ? (await uploadImage(bannerFile)).imageUrl : form.bannerUrl ?? null;
+        save.mutate({
       businessName: form.businessName?.trim() || undefined,
       publicDescription: form.publicDescription?.trim() || null,
       contactPhone: form.contactPhone?.trim() || null,
@@ -46,11 +59,15 @@ export function StoreData() {
       publicAddress: form.publicAddress?.trim() || null,
       email: form.email?.trim() || undefined,
       cnpj: form.cnpj?.trim() || undefined,
-      logoUrl: form.logoUrl?.trim() || null,
-      bannerUrl: form.bannerUrl?.trim() || null,
+      logoUrl: logo,
+      bannerUrl: banner,
       publicMenuEnabled: !!form.publicMenuEnabled,
       publicMenuSlug: form.publicMenuSlug?.trim() || null,
-    });
+        });
+        setLogoFile(null); setBannerFile(null);
+      } catch (e) { error(e instanceof Error ? e.message : 'Erro ao enviar imagem'); }
+      finally { setUploadingImage(false); }
+    })();
   };
 
   if (isLoading) return <LoadingState />;
@@ -77,11 +94,11 @@ export function StoreData() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Slug público" value={form.publicMenuSlug ?? ''} onChange={(e) => set('publicMenuSlug', e.target.value)} disabled={!canManage} placeholder="minha-loja" />
           <Input label="Endereço público" value={form.publicAddress ?? ''} onChange={(e) => set('publicAddress', e.target.value)} disabled={!canManage} />
-          <Input label="URL do logotipo" value={form.logoUrl ?? ''} onChange={(e) => set('logoUrl', e.target.value)} disabled={!canManage} placeholder="https://..." />
-          <Input label="URL da imagem de capa" value={form.bannerUrl ?? ''} onChange={(e) => set('bannerUrl', e.target.value)} disabled={!canManage} placeholder="https://..." />
+          <div className="space-y-2"><label className="block text-sm font-medium">Foto de perfil do cardápio</label>{form.logoUrl && <img src={form.logoUrl} alt="Foto de perfil" className="h-20 w-20 rounded-full border object-cover" />}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={!canManage} onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)} />{logoFile && <p className="text-xs text-ink-muted">{logoFile.name}</p>}</div>
+          <div className="space-y-2"><label className="block text-sm font-medium">Imagem de capa do cardápio</label>{form.bannerUrl && <img src={form.bannerUrl} alt="Capa do cardápio" className="h-24 w-full rounded-md border object-cover" />}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={!canManage} onChange={(e) => setBannerFile(e.target.files?.[0] ?? null)} />{bannerFile && <p className="text-xs text-ink-muted">{bannerFile.name}</p>}</div>
         </div>
       </div>
     </Card>
-    {canManage && <div className="flex justify-end"><Button type="submit" loading={save.isPending}>Salvar dados</Button></div>}
+    {canManage && <div className="flex justify-end"><Button type="submit" loading={save.isPending || uploadingImage}>Salvar dados</Button></div>}
   </form>;
 }
