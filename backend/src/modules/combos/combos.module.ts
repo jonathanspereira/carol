@@ -100,6 +100,22 @@ class CombosController {
       if (group.productIds.some((pid) => !optionalIds.has(pid))) throw new BadRequestException(`As opções do grupo "${group.name}" devem ser itens opcionais cadastrados no combo.`);
       if (min > max || max > group.productIds.length) throw new BadRequestException(`Limites inválidos no grupo "${group.name}".`);
     }
+    const beverageOptionIds = [...new Set((dto.choiceGroups ?? []).flatMap((group) => group.productIds))];
+    if (beverageOptionIds.length) {
+      const beverageOptions = await this.prisma.product.findMany({
+        where: { id: { in: beverageOptionIds }, companyId, active: true, deletedAt: null },
+        select: { id: true, category: { select: { name: true, type: true } } },
+      });
+      const validBeverageIds = new Set(
+        beverageOptions
+          .filter((product) => product.category?.type === 'PRODUCT' && /bebida|refrigerante/i.test(product.category.name))
+          .map((product) => product.id),
+      );
+      if (validBeverageIds.size !== beverageOptionIds.length) {
+        throw new BadRequestException('As opções de escolha do combo devem ser bebidas ou refrigerantes ativos.');
+      }
+    }
+
     const count = await this.prisma.product.count({ where: { id: { in: uniqueProductIds }, companyId, deletedAt: null } });
     if (count !== uniqueProductIds.length) throw new BadRequestException('Produto inválido no combo');
 
