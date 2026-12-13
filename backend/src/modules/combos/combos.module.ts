@@ -157,6 +157,11 @@ class CombosController {
         })),
       });
       return c;
+    }, {
+      // A gravação pode envolver consultas lentas no banco remoto do Render.
+      // Mantém todas as alterações atômicas sem expirar no timeout padrão de 5s.
+      maxWait: 10000,
+      timeout: 20000,
     });
 
     return this.prisma.combo.findUniqueOrThrow({
