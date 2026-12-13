@@ -40,8 +40,10 @@ interface Product {
   id: string;
   name: string;
   salePrice: string;
+  categoryId?: string | null;
   active?: boolean;
 }
+interface ProductCategory { id: string; name: string; }
 
 export function CombosTab() {
   const qc = useQueryClient();
@@ -69,6 +71,17 @@ export function CombosTab() {
     queryFn: () =>
       api.get<{ data: Product[] } | Product[]>('/products?pageSize=100').then((r) => (Array.isArray(r) ? r : r.data)),
   });
+  const { data: productCategories = [] } = useQuery({
+    queryKey: ['categories', 'PRODUCT'],
+    enabled: open,
+    queryFn: () => api.get<ProductCategory[]>('/categories?type=PRODUCT'),
+  });
+  const beverageCategoryIds = productCategories
+    .filter((category) => /bebida|refrigerante/i.test(category.name))
+    .map((category) => category.id);
+  const beverageProducts = products.filter(
+    (product) => product.active !== false && !!product.categoryId && beverageCategoryIds.includes(product.categoryId),
+  );
 
   const saveCombo = useMutation({
     mutationFn: () => {
@@ -191,15 +204,15 @@ export function CombosTab() {
           <div className="rounded-md border border-line p-3"><p className="mb-2 text-sm font-semibold">Preços por canal</p><div className="grid gap-2 sm:grid-cols-2">{[{key:"DELIVERY",label:"Entrega"},{key:"PICKUP",label:"Retirada"},{key:"IFOOD",label:"iFood"},{key:"FOOD_99",label:"99Food"},{key:"KEETA",label:"Keeta"}].map((channel) => <Input key={channel.key} label={channel.label + " (R$)"} type="number" min="0" step="0.01" value={channelPrices[channel.key] ?? ""} onChange={(e) => setChannelPrices((p) => ({ ...p, [channel.key]: e.target.value }))} />)}</div><p className="mt-2 text-xs text-ink-muted">Deixe em branco para usar o preço calculado do combo nesse canal.</p></div>
 
           <div className="space-y-3 rounded-lg border border-line p-3">
-            <div><p className="text-sm font-semibold">Estrutura do combo</p><p className="text-xs text-ink-muted">Defina o item âncora e os grupos de escolhas. Cadastre as opções como itens opcionais logo abaixo.</p></div>
-            <Select label="Item âncora (principal)" value={anchorProductId} onChange={(e) => setAnchorProductId(e.target.value)} options={[{ value: '', label: 'Selecione o item principal...' }, ...items.filter((i) => !i.optional && i.productId).map((i) => ({ value: i.productId, label: products.find((p) => p.id === i.productId)?.name ?? i.productId }))]} />
+            <div><p className="text-sm font-semibold">Estrutura do combo</p><p className="text-xs text-ink-muted">A pizza fica fixa como item âncora do combo. Configure nos grupos apenas as bebidas que o cliente poderá escolher.</p></div>
+            <Select label="Item âncora (principal)" value={anchorProductId} onChange={(e) => setAnchorProductId(e.target.value)} options={[{ value: '', label: 'Selecione a pizza fixa do combo...' }, ...items.filter((i) => !i.optional && i.productId).map((i) => ({ value: i.productId, label: products.find((p) => p.id === i.productId)?.name ?? i.productId }))]} />
             {choiceGroups.map((group, idx) => <div key={group.id} className="space-y-2 rounded-md border border-line bg-surface-subtle p-3">
               <div className="flex items-end gap-2"><div className="flex-1"><Input label={`Grupo ${idx + 1}`} value={group.name} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, name: e.target.value } : g))} placeholder="Ex.: Escolha a bebida" /></div><Button size="sm" variant="outline" onClick={() => setChoiceGroups((prev) => prev.filter((g) => g.id !== group.id))}><Trash2 className="h-4 w-4" /></Button></div>
               <div className="grid grid-cols-3 gap-2"><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={group.required} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, required: e.target.checked, minSelect: e.target.checked ? Math.max(1, g.minSelect) : 0 } : g))} />Obrigatório</label><Input label="Mínimo" type="number" min="0" value={group.minSelect} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, minSelect: Number(e.target.value) } : g))} /><Input label="Máximo" type="number" min="1" value={group.maxSelect} onChange={(e) => setChoiceGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, maxSelect: Number(e.target.value) } : g))} /></div>
               <p className="text-xs font-medium text-ink-muted">Opções disponíveis</p>
-              <p className="text-xs text-ink-muted">Selecione aqui as bebidas que o cliente poderá escolher. Ao marcar uma bebida, ela será incluída automaticamente como item opcional do combo. Produtos ocultos não são exibidos.</p>
+              <p className="text-xs text-ink-muted">A pizza permanece fixa no combo. Selecione somente as bebidas/refrigerantes que o cliente poderá escolher. Cadastre os produtos na categoria Bebidas ou Refrigerantes. Produtos ocultos não aparecem.</p>
               <div className="grid gap-1 sm:grid-cols-2">
-                {products.filter((p) => p.active !== false).map((p) => (
+                {beverageProducts.filter((p) => p.id !== anchorProductId).map((p) => (
                   <label key={p.id} className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
