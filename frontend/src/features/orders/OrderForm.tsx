@@ -15,7 +15,7 @@ type DiscountType = 'VALUE' | 'PERCENT';
 
 const lineGross = (it: OrderItemDraft): number => Number(it.salePrice ?? 0) * (it.quantity || 0);
 
-export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialStatus = 'PENDING', showSacheOption = true, showHalfAndHalfOption = false }: { onSubmit: (d: Record<string, unknown>) => void; submitting?: boolean; onCancel?: () => void; createdAt?: string; initialStatus?: string; showSacheOption?: boolean; showHalfAndHalfOption?: boolean }) {
+export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialStatus = 'PENDING', showSacheOption = true, showHalfAndHalfOption = true }: { onSubmit: (d: Record<string, unknown>) => void; submitting?: boolean; onCancel?: () => void; createdAt?: string; initialStatus?: string; showSacheOption?: boolean; showHalfAndHalfOption?: boolean }) {
   const [customerId, setCustomerId] = useState('');
   const [orderType, setOrderType] = useState<'PICKUP' | 'DELIVERY'>('PICKUP');
   const [deliveryFee, setDeliveryFee] = useState(0);
