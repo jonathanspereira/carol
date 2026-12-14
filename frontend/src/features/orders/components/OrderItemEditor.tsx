@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn';
 
 interface SelectableProduct { id: string; name: string; salePrice: string; sku?: string; }
 interface SelectableCombo { id: string; name: string; comboPrice?: string | null; discountPercent?: string | number; active: boolean; items?: Array<{ quantity: string | number; optional?: boolean; product: { salePrice: string | number } }>; }
-export interface OrderItemDraft { productId: string; comboId?: string; name?: string; salePrice?: string; quantity: number; }
+export interface OrderItemDraft { productId: string; comboId?: string; name?: string; salePrice?: string; quantity: number; wantsSache?: boolean; }
 
 function getComboPrice(combo: SelectableCombo): string {
   if (combo.comboPrice != null) return String(combo.comboPrice);
@@ -32,7 +32,7 @@ function extractProducts(response: unknown): SelectableProduct[] {
   return [];
 }
 
-export function OrderItemEditor({ item, onChange, onRemove }: { item: OrderItemDraft; onChange: (i: OrderItemDraft) => void; onRemove: () => void }) {
+export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = false }: { item: OrderItemDraft; onChange: (i: OrderItemDraft) => void; onRemove: () => void; showSacheOption?: boolean }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const { data: productResponse, isLoading: productsLoading, isError: productsError } = useQuery({
@@ -56,7 +56,7 @@ export function OrderItemEditor({ item, onChange, onRemove }: { item: OrderItemD
   const hasSelection = Boolean(item.productId || item.comboId);
 
   return (
-    <div className="grid grid-cols-[1fr_90px_auto] items-end gap-2 rounded-md border border-line p-3">
+    <div className={`grid ${showSacheOption ? "grid-cols-[minmax(0,1fr)_90px_130px_auto]" : "grid-cols-[1fr_90px_auto]"} items-end gap-2 rounded-md border border-line p-3`}>
       <div className="min-w-0 space-y-1">
         <label className="block text-sm font-medium">Produto ou combo</label>
         {hasSelection && !open ? (
@@ -98,6 +98,7 @@ export function OrderItemEditor({ item, onChange, onRemove }: { item: OrderItemD
         )}
       </div>
       <Input label="Qtd" type="number" min={1} value={item.quantity} onChange={(e) => onChange({ ...item, quantity: Number(e.target.value) })} />
+      {showSacheOption && <div className="space-y-1"><label className="block text-sm font-medium">Sachê</label><select aria-label="Sachê" value={item.wantsSache === false ? "NO" : "YES"} onChange={(e) => onChange({ ...item, wantsSache: e.target.value === "YES" })} className="h-10 w-full rounded-md border border-line bg-white px-2 text-sm"><option value="YES">Com sachê</option><option value="NO">Sem sachê</option></select></div>}
       <Button type="button" variant="outline" size="sm" onClick={onRemove}>Remover</Button>
     </div>
   );
