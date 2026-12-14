@@ -8,9 +8,9 @@ import { api } from '@/lib/api';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
-interface SelectableProduct { id: string; name: string; salePrice: string; sku?: string; }
+interface SelectableProduct { id: string; name: string; salePrice: string; sku?: string; supportsHalfAndHalf?: boolean; }
 interface SelectableCombo { id: string; name: string; comboPrice?: string | null; discountPercent?: string | number; active: boolean; items?: Array<{ quantity: string | number; optional?: boolean; product: { salePrice: string | number } }>; }
-export interface OrderItemDraft { productId: string; comboId?: string; name?: string; salePrice?: string; quantity: number; wantsSache?: boolean; }
+export interface OrderItemDraft { productId: string; comboId?: string; name?: string; salePrice?: string; quantity: number; wantsSache?: boolean; halfAndHalf?: boolean; secondFlavorProductId?: string; }
 
 function getComboPrice(combo: SelectableCombo): string {
   if (combo.comboPrice != null) return String(combo.comboPrice);
@@ -35,10 +35,16 @@ function extractProducts(response: unknown): SelectableProduct[] {
 export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = false }: { item: OrderItemDraft; onChange: (i: OrderItemDraft) => void; onRemove: () => void; showSacheOption?: boolean }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
+  const [secondFlavorSearch, setSecondFlavorSearch] = useState('');
   const { data: productResponse, isLoading: productsLoading, isError: productsError } = useQuery({
     queryKey: ['retroactive-order-product-search', search],
     queryFn: () => api.get<unknown>(`/products?pageSize=20&search=${encodeURIComponent(search)}`),
     enabled: open,
+  });
+  const { data: secondFlavorResponse, isLoading: secondFlavorsLoading } = useQuery({
+    queryKey: ['retroactive-order-second-flavors', secondFlavorSearch],
+    queryFn: () => api.get<unknown>('/products?pageSize=50&search=' + encodeURIComponent(secondFlavorSearch)),
+    enabled: Boolean(item.halfAndHalf),
   });
   const { data: combos = [], isLoading: combosLoading } = useQuery({
     queryKey: ['retroactive-order-combos'],
@@ -50,6 +56,7 @@ export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = fa
   });
 
   const products = extractProducts(productResponse);
+  const secondFlavorProducts = extractProducts(secondFlavorResponse).filter((product) => product.id !== item.productId);
   const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR');
   const matchingCombos = combos.filter((combo) => !normalizedSearch || combo.name.toLocaleLowerCase('pt-BR').includes(normalizedSearch));
   const selectedName = item.name;
@@ -62,7 +69,7 @@ export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = fa
         {hasSelection && !open ? (
           <div className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-line bg-white px-3 text-sm">
             <span className="truncate"><span className="font-medium">{selectedName}</span><span className="text-ink-muted"> · {item.comboId ? 'Combo' : formatCurrency(item.salePrice ?? '0')}</span></span>
-            <button type="button" className="shrink-0 text-xs text-brand-600 hover:underline" onClick={() => { onChange({ productId: '', comboId: undefined, name: undefined, salePrice: undefined, quantity: item.quantity }); setSearch(''); setOpen(true); }}>trocar</button>
+            <button type="button" className="shrink-0 text-xs text-brand-600 hover:underline" onClick={() => { onChange({ productId: '', comboId: undefined, name: undefined, salePrice: undefined, quantity: item.quantity, halfAndHalf: false, secondFlavorProductId: undefined }); setSearch(''); setOpen(true); }}>trocar</button>
           </div>
         ) : (
           <div className="relative w-full">
@@ -77,7 +84,7 @@ export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = fa
                 {productsError && <li className="px-3 py-2 text-sm text-danger">Erro ao buscar produtos.</li>}
                 {!productsLoading && products.map((product) => (
                   <li key={`product-${product.id}`}>
-                    <button type="button" className={cn('flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-muted')} onClick={() => { onChange({ ...item, productId: product.id, comboId: undefined, name: product.name, salePrice: product.salePrice }); setOpen(false); setSearch(''); }}>
+                    <button type="button" className={cn('flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-muted')} onClick={() => { onChange({ ...item, productId: product.id, comboId: undefined, name: product.name, salePrice: product.salePrice, halfAndHalf: false, secondFlavorProductId: undefined }); setOpen(false); setSearch(''); }}>
                       <span className="min-w-0 truncate">{product.name}{product.sku ? <span className="text-ink-subtle"> · {product.sku}</span> : null}<span className="ml-2 text-xs text-ink-subtle">Produto</span></span>
                       <span className="shrink-0 text-ink-muted">{formatCurrency(product.salePrice)}</span>
                     </button>
@@ -85,7 +92,7 @@ export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = fa
                 ))}
                 {!combosLoading && matchingCombos.map((combo) => (
                   <li key={`combo-${combo.id}`}>
-                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-muted" onClick={() => { onChange({ ...item, productId: '', comboId: combo.id, name: combo.name, salePrice: getComboPrice(combo) }); setOpen(false); setSearch(''); }}>
+                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-muted" onClick={() => { onChange({ ...item, productId: '', comboId: combo.id, name: combo.name, salePrice: getComboPrice(combo), halfAndHalf: false, secondFlavorProductId: undefined }); setOpen(false); setSearch(''); }}>
                       <span className="min-w-0 truncate">{combo.name}<span className="ml-2 text-xs text-ink-subtle">Combo</span></span>
                       <span className="shrink-0 text-ink-muted">{formatCurrency(getComboPrice(combo))}</span>
                     </button>
@@ -96,6 +103,20 @@ export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = fa
             </>}
           </div>
         )}
+        {Boolean(item.productId) && <div className="mt-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={Boolean(item.halfAndHalf)} onChange={(e) => onChange({ ...item, halfAndHalf: e.target.checked, secondFlavorProductId: e.target.checked ? item.secondFlavorProductId : undefined })} />
+            Esta pizza é meio a meio
+          </label>
+          {item.halfAndHalf && <div className="mt-2 space-y-1">
+            <label className="block text-sm font-medium">Segundo sabor *</label>
+            <input value={secondFlavorSearch} onChange={(e) => setSecondFlavorSearch(e.target.value)} placeholder="Buscar segundo sabor..." className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm focus-ring" />
+            <select aria-label="Segundo sabor" value={item.secondFlavorProductId ?? ''} onChange={(e) => onChange({ ...item, secondFlavorProductId: e.target.value || undefined })} className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm">
+              <option value="">{secondFlavorsLoading ? 'Carregando sabores...' : 'Selecione o segundo sabor'}</option>
+              {secondFlavorProducts.map((product) => <option key={product.id} value={product.id}>{product.name} · {formatCurrency(product.salePrice)}</option>)}
+            </select>
+          </div>}
+        </div>}
       </div>
       <Input label="Qtd" type="number" min={1} value={item.quantity} onChange={(e) => onChange({ ...item, quantity: Number(e.target.value) })} />
       {showSacheOption && <div className="space-y-1"><label className="block text-sm font-medium">Sachê</label><select aria-label="Sachê" value={item.wantsSache === false ? "NO" : "YES"} onChange={(e) => onChange({ ...item, wantsSache: e.target.value === "YES" })} className="h-10 w-full rounded-md border border-line bg-white px-2 text-sm"><option value="YES">Com sachê</option><option value="NO">Sem sachê</option></select></div>}
