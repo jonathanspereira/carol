@@ -15,7 +15,7 @@ type DiscountType = 'VALUE' | 'PERCENT';
 
 const lineGross = (it: OrderItemDraft): number => Number(it.salePrice ?? 0) * (it.quantity || 0);
 
-export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialStatus = 'PENDING' }: { onSubmit: (d: Record<string, unknown>) => void; submitting?: boolean; onCancel?: () => void; createdAt?: string; initialStatus?: string }) {
+export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialStatus = 'PENDING', showSacheOption = false }: { onSubmit: (d: Record<string, unknown>) => void; submitting?: boolean; onCancel?: () => void; createdAt?: string; initialStatus?: string; showSacheOption?: boolean }) {
   const [customerId, setCustomerId] = useState('');
   const [orderType, setOrderType] = useState<'PICKUP' | 'DELIVERY'>('PICKUP');
   const [deliveryFee, setDeliveryFee] = useState(0);
@@ -52,7 +52,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
       ...(orderType === 'DELIVERY' ? { deliveryAddress: { street: 'Condomínio', neighborhood: condominium.trim(), number: unit.trim() } } : {}),
       orderDiscount, orderDiscountType,
       couponCode: couponCode.trim() || undefined,
-      items: valid.map((i) => ({ ...(i.comboId ? { comboId: i.comboId } : { productId: i.productId }), quantity: i.quantity })),
+      items: valid.map((i) => ({ ...(i.comboId ? { comboId: i.comboId } : { productId: i.productId }), quantity: i.quantity, ...(showSacheOption ? { wantsSache: i.wantsSache !== false } : {}) })),
       status: initialStatus,
       ...(createdAt ? { createdAt } : {}),
     });
@@ -73,7 +73,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
           </div>}
         </Card>
 
-        <Card title="Itens"><OrderItemsList items={items} onChange={setItems} /></Card>
+        <Card title="Itens"><OrderItemsList items={items} onChange={setItems} showSacheOption={showSacheOption} /></Card>
 
         <Card title="Valores"><div className="grid gap-3 sm:grid-cols-2">
           <Input label="Taxa de entrega (R$)" type="number" step="0.01" value={deliveryFee} onChange={(e) => setDeliveryFee(Number(e.target.value))} />
