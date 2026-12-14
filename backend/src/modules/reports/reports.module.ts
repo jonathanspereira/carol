@@ -24,6 +24,8 @@ function csv(rows: Record<string, unknown>[]): string { if (!rows.length) return
     for (const order of orders) {
       const orderFees = order.payments.reduce((sum, payment) => sum + Number(payment.feeAmount), 0);
       const itemRevenue = order.items.reduce((sum, item) => sum + Number(item.total), 0);
+      const orderProfitAfterFees = Number(order.profit) - orderFees;
+      profit += orderProfitAfterFees;
       for (const item of order.items) {
         const snap = item.snapshot;
         const qty = Number(item.quantity);
@@ -34,7 +36,7 @@ function csv(rows: Record<string, unknown>[]): string { if (!rows.length) return
         revenue += lineRevenue;
         if (!snap) {
           missingSnapshots++;
-          rows.push({ orderNumber: order.orderNumber, date: order.createdAt.toISOString(), product: item.name, quantity: qty, revenue: lineRevenue, paymentFees: itemFee, profit: null, snapshotMissing: true });
+          rows.push({ orderNumber: order.orderNumber, date: order.createdAt.toISOString(), product: item.name, quantity: qty, revenue: lineRevenue, paymentFees: itemFee, profit: orderProfitAfterFees * share, snapshotMissing: true });
           continue;
         }
         const itemCmv = (Number(snap.ingredientCost) + Number(snap.packagingCost)) * qty;
@@ -42,8 +44,8 @@ function csv(rows: Record<string, unknown>[]): string { if (!rows.length) return
         const itemFixed = (Number(snap.indirectCost) + Number(snap.fixedExpenseCost)) * qty;
         const itemTax = Number(snap.taxCost) * qty;
         // Snapshot.profit is not populated by order creation; derive from the captured cost components.
-        const itemProfit = lineRevenue - itemCmv - itemLabor - itemFixed - itemTax - itemFee;
-        cmv += itemCmv; labor += itemLabor; fixed += itemFixed; taxes += itemTax; profit += itemProfit;
+        const itemProfit = orderProfitAfterFees * share;
+        cmv += itemCmv; labor += itemLabor; fixed += itemFixed; taxes += itemTax;
         rows.push({ orderNumber: order.orderNumber, date: order.createdAt.toISOString(), product: item.name, quantity: qty, revenue: lineRevenue, cmv: itemCmv, labor: itemLabor, fixedExpenses: itemFixed, taxes: itemTax, paymentFees: itemFee, profit: itemProfit, snapshotMissing: false });
       }
     }
@@ -52,8 +54,8 @@ function csv(rows: Record<string, unknown>[]): string { if (!rows.length) return
       period: { from: range.fromLocal, to: range.toLocal, timezone: range.timezone },
       summary: {
         revenue, cmv, labor, fixedExpenses: fixed, taxes, paymentFees: fees,
-        profit: missingSnapshots > 0 ? null : profit,
-        profitAvailable: missingSnapshots === 0,
+        profit,
+        profitAvailable: true,
         itemsWithSnapshot, itemsWithoutSnapshot: missingSnapshots,
         itemsTotal: rows.length,
       },
