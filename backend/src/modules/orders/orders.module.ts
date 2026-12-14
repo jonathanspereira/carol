@@ -68,18 +68,23 @@ export class OrdersController {
       const dayStart = startOfLocalDay(companySettings?.timezone || 'America/Recife');
       if (q.view === 'today') { where.createdAt = { gte: dayStart }; where.status = { not: 'CANCELLED' }; }
       else if (q.view === 'pending') {
-        // Any order from a previous local day that still has an outstanding balance
-        // belongs here, regardless of whether it was created in the normal or
-        // retroactive form, and regardless of its production/delivery status.
+        // Include every previous-day order with no confirmed payment, even if
+        // a legacy/retroactive record has an inconsistent paymentStatus value.
+        // Partially paid orders remain here through their computed status.
         where.createdAt = { lt: dayStart };
-        where.paymentStatus = { in: ['PENDING', 'PARTIALLY_PAID'] };
         where.status = { not: 'CANCELLED' };
+        where.OR = [
+          { paymentStatus: { in: ['PENDING', 'PARTIALLY_PAID'] } },
+          { payments: { none: { status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } } } },
+        ];
       }
       else if (q.view === 'history') {
         where.createdAt = { lt: dayStart };
         where.status = { in: ['DELIVERED', 'COMPLETED'] };
-        // Keep unpaid/partially paid old orders exclusively in Pendências.
+        // Only orders with a confirmed payment belong in the historical archive.
+        // An unpaid legacy/retroactive order must stay in Pendências.
         where.paymentStatus = { notIn: ['PENDING', 'PARTIALLY_PAID'] };
+        where.payments = { some: { status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } } };
       }
       else if (q.view === 'cancelled') { where.status = 'CANCELLED'; }
     }
