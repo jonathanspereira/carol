@@ -32,7 +32,7 @@ function extractProducts(response: unknown): SelectableProduct[] {
   return [];
 }
 
-export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = false }: { item: OrderItemDraft; onChange: (i: OrderItemDraft) => void; onRemove: () => void; showSacheOption?: boolean }) {
+export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = false, showHalfAndHalfOption = false }: { item: OrderItemDraft; onChange: (i: OrderItemDraft) => void; onRemove: () => void; showSacheOption?: boolean; showHalfAndHalfOption?: boolean }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [secondFlavorSearch, setSecondFlavorSearch] = useState('');
@@ -103,7 +103,7 @@ export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = fa
             </>}
           </div>
         )}
-        {Boolean(item.productId) && <div className="mt-2">
+        {showHalfAndHalfOption && Boolean(item.productId) && <div className="mt-2">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={Boolean(item.halfAndHalf)} onChange={(e) => onChange({ ...item, halfAndHalf: e.target.checked, secondFlavorProductId: e.target.checked ? item.secondFlavorProductId : undefined })} />
             Esta pizza é meio a meio
