@@ -44,6 +44,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
   const submit = () => {
     if (!customerId) { setError('Cliente é obrigatório.'); return; }
     if (!valid.length) { setError('Adicione ao menos um item.'); return; }
+    if (valid.some((item) => item.halfAndHalf && (!item.secondFlavorProductId || item.secondFlavorProductId === item.productId))) { setError('Selecione um segundo sabor diferente para cada pizza meio a meio.'); return; }
     if (orderType === 'DELIVERY' && !condominium.trim()) { setError('Selecione ou informe o condomínio.'); return; }
     if (orderType === 'DELIVERY' && !unit.trim()) { setError('Informe a unidade (apartamento ou casa).'); return; }
     setError(null);
@@ -52,7 +53,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
       ...(orderType === 'DELIVERY' ? { deliveryAddress: { street: 'Condomínio', neighborhood: condominium.trim(), number: unit.trim() } } : {}),
       orderDiscount, orderDiscountType,
       couponCode: couponCode.trim() || undefined,
-      items: valid.map((i) => ({ ...(i.comboId ? { comboId: i.comboId } : { productId: i.productId }), quantity: i.quantity, ...(showSacheOption ? { wantsSache: i.wantsSache !== false } : {}) })),
+      items: valid.map((i) => ({ ...(i.comboId ? { comboId: i.comboId } : { productId: i.productId }), quantity: i.quantity, ...(i.halfAndHalf ? { halfAndHalf: true, secondFlavorProductId: i.secondFlavorProductId } : {}), ...(showSacheOption ? { wantsSache: i.wantsSache !== false } : {}) })),
       status: initialStatus,
       ...(createdAt ? { createdAt } : {}),
     });
