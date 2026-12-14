@@ -58,6 +58,6 @@ export function RetroactiveOrders() {
         {paymentStatus === 'PARTIAL' && <Input label="Valor pago (R$) *" type="number" min="0.01" step="0.01" value={partialAmount} onChange={(e) => setPartialAmount(e.target.value)} placeholder="Ex.: 20,00" />}\n        {paymentStatus !== 'PENDING' && <Select label="Forma de pagamento" value={method} onChange={(e) => setMethod(e.target.value)} options={[{ value: 'PIX', label: 'PIX' }, { value: 'CASH', label: 'Dinheiro' }, { value: 'DEBIT_CARD', label: 'Débito' }, { value: 'CREDIT_CARD', label: 'Crédito' }]} />}
       </div>
     </Card>
-    <OrderForm onSubmit={submit} submitting={submitting} initialStatus="COMPLETED" createdAt={formCreatedAt} showSacheOption />
+    <OrderForm onSubmit={submit} submitting={submitting} initialStatus="COMPLETED" createdAt={formCreatedAt} showSacheOption showHalfAndHalfOption />
   </div>;
 }
