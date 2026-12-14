@@ -1038,15 +1038,63 @@ export class OrderService {
     const plan = this.inventory.computeRequiredQuantities(expandedInputs, recipesByProduct, { trackProductStock: (pid) => trackedSet.has(pid) });
 
     const apply = async (tx: Prisma.TransactionClient): Promise<void> => {
-      // claim atomically to prevent duplicate deduction under concurrency
-      const claim = await tx.order.updateMany({ where: { id: orderId, inventoryDeducted: false }, data: { inventoryDeducted: true } });
-      if (claim.count === 0) return; // another worker already deducted
-      for (const ing of plan.ingredients) { const inv = await tx.inventory.findFirst({ where: { companyId, ingredientId: ing.ingredientId } }); if (!inv) continue; const newQty = inv.currentQuantity.minus(ing.quantity); await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } }); await tx.inventoryMovement.create({ data: { companyId, inventoryId: inv.id, type: 'ORDER_DEDUCTION', quantity: ing.quantity.neg(), balanceAfter: newQty, unitCost: inv.unitCost, referenceType: 'ORDER', referenceId: orderId, operatorId, reason: `Pedido ${order.orderNumber}` } }); }
-      for (const prod of plan.products) { const inv = await tx.inventory.findFirst({ where: { companyId, productId: prod.productId } }); if (!inv) continue; const newQty = inv.currentQuantity.minus(prod.quantity); await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } }); await tx.inventoryMovement.create({ data: { companyId, inventoryId: inv.id, type: 'ORDER_DEDUCTION', quantity: prod.quantity.neg(), balanceAfter: newQty, unitCost: inv.unitCost, referenceType: 'ORDER', referenceId: orderId, operatorId, reason: `Pedido ${order.orderNumber}` } }); }
-      // inventoryDeducted already claimed
+      // Claim atomically so concurrent requests cannot deduct the same order twice.
+      const claim = await tx.order.updateMany({
+        where: { id: orderId, companyId, inventoryDeducted: false },
+        data: { inventoryDeducted: true },
+      });
+      if (claim.count === 0) return;
+
+      // Fetch all affected inventory rows in one query instead of issuing a lookup
+      // for every recipe component. This keeps retroactive orders with many items
+      // from exhausting the interactive transaction timeout.
+      const inventoryRows = await tx.inventory.findMany({
+        where: {
+          companyId,
+          OR: [
+            ...(plan.ingredients.length ? [{ ingredientId: { in: plan.ingredients.map((item) => item.ingredientId) } }] : []),
+            ...(plan.products.length ? [{ productId: { in: plan.products.map((item) => item.productId) } }] : []),
+          ],
+        },
+      });
+      const byIngredient = new Map(inventoryRows.filter((row) => row.ingredientId).map((row) => [row.ingredientId!, row]));
+      const byProduct = new Map(inventoryRows.filter((row) => row.productId).map((row) => [row.productId!, row]));
+      const movements: Prisma.InventoryMovementCreateManyInput[] = [];
+
+      for (const item of plan.ingredients) {
+        const inv = byIngredient.get(item.ingredientId);
+        if (!inv) continue;
+        const newQty = inv.currentQuantity.minus(item.quantity);
+        await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } });
+        movements.push({
+          companyId, inventoryId: inv.id, type: 'ORDER_DEDUCTION',
+          quantity: item.quantity.neg(), balanceAfter: newQty, unitCost: inv.unitCost,
+          referenceType: 'ORDER', referenceId: orderId, operatorId,
+          reason: `Pedido ${order.orderNumber}`,
+        });
+      }
+
+      for (const item of plan.products) {
+        const inv = byProduct.get(item.productId);
+        if (!inv) continue;
+        const newQty = inv.currentQuantity.minus(item.quantity);
+        await tx.inventory.update({ where: { id: inv.id }, data: { currentQuantity: newQty } });
+        movements.push({
+          companyId, inventoryId: inv.id, type: 'ORDER_DEDUCTION',
+          quantity: item.quantity.neg(), balanceAfter: newQty, unitCost: inv.unitCost,
+          referenceType: 'ORDER', referenceId: orderId, operatorId,
+          reason: `Pedido ${order.orderNumber}`,
+        });
+      }
+
+      if (movements.length) await tx.inventoryMovement.createMany({ data: movements });
     };
 
-    if (existingTx) await apply(existingTx); else await this.prisma.$transaction(apply);
+    if (existingTx) {
+      await apply(existingTx);
+    } else {
+      await this.prisma.$transaction(apply, { maxWait: 10000, timeout: 30000 });
+    }
   }
 
   async reverseInventory(companyId: string, orderId: string, operatorId?: string): Promise<void> {
