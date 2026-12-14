@@ -58,7 +58,7 @@ export function CostStructureView({ qs }: { qs: string }) {
       { label: 'Taxas de pagamento', value: formatCurrency(n(summary.paymentFees)) },
       { label: 'Lucro após taxas', value: summary.profitAvailable === false ? 'Indisponível' : formatCurrency(n(summary.profit)) },
     ]} />
-    {n(summary.itemsWithoutSnapshot) > 0 && <p className="rounded-md bg-surface-muted p-3 text-xs text-ink-muted">{formatNumber(n(summary.itemsWithoutSnapshot), 0)} de {formatNumber(n(summary.itemsTotal), 0)} item(ns) sem composição histórica. O lucro total não é exibido para evitar um resultado incompleto; os custos e lucros dos itens com composição continuam disponíveis abaixo.</p>}
+    {n(summary.itemsWithoutSnapshot) > 0 && <p className="rounded-md bg-surface-muted p-3 text-xs text-ink-muted">{formatNumber(n(summary.itemsWithoutSnapshot), 0)} de {formatNumber(n(summary.itemsTotal), 0)} item(ns) sem composição histórica. O lucro após taxas usa o lucro registrado em cada pedido, descontando as taxas efetivamente pagas. A abertura detalhada de custos fica incompleta para esses itens.</p>}
     <Card title="Composição de custos por item vendido">
       <SimpleTable columns={[
         { key: 'date', header: 'Data', render: (r) => formatDateTime(String(r.date)) },
@@ -70,7 +70,7 @@ export function CostStructureView({ qs }: { qs: string }) {
         { key: 'fixedExpenses', header: 'Fixas', render: (r) => formatCurrency(n(r.fixedExpenses)) },
         { key: 'taxes', header: 'Impostos', render: (r) => formatCurrency(n(r.taxes)) },
         { key: 'paymentFees', header: 'Taxas', render: (r) => formatCurrency(n(r.paymentFees)) },
-        { key: 'profit', header: 'Lucro', render: (r) => r.snapshotMissing ? 'Sem composição' : formatCurrency(n(r.profit)) },
+        { key: 'profit', header: 'Lucro', render: (r) => formatCurrency(n(r.profit)) },
       ]} rows={rows} />
     </Card>
   </div>;
