@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn';
 
 interface SelectableProduct { id: string; name: string; salePrice: string; sku?: string; supportsHalfAndHalf?: boolean; }
 interface SelectableCombo { id: string; name: string; comboPrice?: string | null; discountPercent?: string | number; active: boolean; items?: Array<{ quantity: string | number; optional?: boolean; product: { salePrice: string | number } }>; }
-export interface OrderItemDraft { productId: string; comboId?: string; name?: string; salePrice?: string; quantity: number; wantsSache?: boolean; halfAndHalf?: boolean; secondFlavorProductId?: string; }
+export interface OrderItemDraft { productId: string; comboId?: string; name?: string; salePrice?: string; quantity: number; wantsSache?: boolean; halfAndHalf?: boolean; secondFlavorProductId?: string; secondFlavorSalePrice?: string; }
 
 function getComboPrice(combo: SelectableCombo): string {
   if (combo.comboPrice != null) return String(combo.comboPrice);
@@ -111,7 +111,7 @@ export function OrderItemEditor({ item, onChange, onRemove, showSacheOption = fa
           {item.halfAndHalf && <div className="mt-2 space-y-1">
             <label className="block text-sm font-medium">Segundo sabor *</label>
             <input value={secondFlavorSearch} onChange={(e) => setSecondFlavorSearch(e.target.value)} placeholder="Buscar segundo sabor..." className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm focus-ring" />
-            <select aria-label="Segundo sabor" value={item.secondFlavorProductId ?? ''} onChange={(e) => onChange({ ...item, secondFlavorProductId: e.target.value || undefined })} className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm">
+            <select aria-label="Segundo sabor" value={item.secondFlavorProductId ?? ''} onChange={(e) => onChange({ ...item, secondFlavorProductId: e.target.value || undefined, secondFlavorSalePrice: secondFlavorProducts.find((product) => product.id === e.target.value)?.salePrice })} className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm">
               <option value="">{secondFlavorsLoading ? 'Carregando sabores...' : 'Selecione o segundo sabor'}</option>
               {secondFlavorProducts.map((product) => <option key={product.id} value={product.id}>{product.name} · {formatCurrency(product.salePrice)}</option>)}
             </select>
