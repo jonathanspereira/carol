@@ -22,25 +22,43 @@ function csv(rows: Record<string, unknown>[]): string { if (!rows.length) return
     let missingSnapshots = 0;
     let cmv = 0, labor = 0, fixed = 0, taxes = 0, fees = 0, profit = 0, revenue = 0;
     for (const order of orders) {
-      const orderFees = order.payments.reduce((sum, p) => sum + Number(p.feeAmount), 0);
+      const orderFees = order.payments.reduce((sum, payment) => sum + Number(payment.feeAmount), 0);
       const itemRevenue = order.items.reduce((sum, item) => sum + Number(item.total), 0);
       for (const item of order.items) {
         const snap = item.snapshot;
-        if (!snap) { missingSnapshots++; continue; }
         const qty = Number(item.quantity);
         const lineRevenue = Number(item.total);
         const share = itemRevenue > 0 ? lineRevenue / itemRevenue : 0;
         const itemFee = orderFees * share;
+        fees += itemFee;
+        revenue += lineRevenue;
+        if (!snap) {
+          missingSnapshots++;
+          rows.push({ orderNumber: order.orderNumber, date: order.createdAt.toISOString(), product: item.name, quantity: qty, revenue: lineRevenue, paymentFees: itemFee, profit: null, snapshotMissing: true });
+          continue;
+        }
         const itemCmv = (Number(snap.ingredientCost) + Number(snap.packagingCost)) * qty;
         const itemLabor = Number(snap.laborCost) * qty;
-        const itemFixed = Number(snap.fixedExpenseCost) * qty;
+        const itemFixed = (Number(snap.indirectCost) + Number(snap.fixedExpenseCost)) * qty;
         const itemTax = Number(snap.taxCost) * qty;
-        const itemProfit = Number(snap.profit) * qty - itemFee;
-        cmv += itemCmv; labor += itemLabor; fixed += itemFixed; taxes += itemTax; fees += itemFee; profit += itemProfit; revenue += lineRevenue;
-        rows.push({ orderNumber: order.orderNumber, date: order.createdAt.toISOString(), product: item.name, quantity: qty, revenue: lineRevenue, cmv: itemCmv, labor: itemLabor, fixedExpenses: itemFixed, taxes: itemTax, paymentFees: itemFee, profit: itemProfit });
+        // Snapshot.profit is not populated by order creation; derive from the captured cost components.
+        const itemProfit = lineRevenue - itemCmv - itemLabor - itemFixed - itemTax - itemFee;
+        cmv += itemCmv; labor += itemLabor; fixed += itemFixed; taxes += itemTax; profit += itemProfit;
+        rows.push({ orderNumber: order.orderNumber, date: order.createdAt.toISOString(), product: item.name, quantity: qty, revenue: lineRevenue, cmv: itemCmv, labor: itemLabor, fixedExpenses: itemFixed, taxes: itemTax, paymentFees: itemFee, profit: itemProfit, snapshotMissing: false });
       }
     }
-    return { period: { from: range.fromLocal, to: range.toLocal, timezone: range.timezone }, summary: { revenue, cmv, labor, fixedExpenses: fixed, taxes, paymentFees: fees, profit, itemsWithSnapshot: rows.length, itemsWithoutSnapshot: missingSnapshots }, rows };
+    const itemsWithSnapshot = rows.length - missingSnapshots;
+    return {
+      period: { from: range.fromLocal, to: range.toLocal, timezone: range.timezone },
+      summary: {
+        revenue, cmv, labor, fixedExpenses: fixed, taxes, paymentFees: fees,
+        profit: missingSnapshots > 0 ? null : profit,
+        profitAvailable: missingSnapshots === 0,
+        itemsWithSnapshot, itemsWithoutSnapshot: missingSnapshots,
+        itemsTotal: rows.length,
+      },
+      rows,
+    };
   }
 
   @Get('card-fees') @RequirePermissions('reports.view') async cardFees(@CurrentTenant() companyId: string, @Query() q: { from?: string; to?: string }) { const range = await this.range(companyId, q); const agg = await this.prisma.payment.aggregate({ where: { companyId, createdAt: { gte: range.start, lt: range.end }, feeAmount: { gt: 0 } }, _sum: { feeAmount: true, amount: true }, _count: true }); return { payments: agg._count, gross: Number(agg._sum.amount ?? 0).toFixed(2), totalFees: Number(agg._sum.feeAmount ?? 0).toFixed(2) }; }
