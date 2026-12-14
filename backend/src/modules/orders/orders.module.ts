@@ -67,8 +67,20 @@ export class OrdersController {
       const companySettings = await this.prisma.companySettings.findUnique({ where: { companyId }, select: { timezone: true } });
       const dayStart = startOfLocalDay(companySettings?.timezone || 'America/Recife');
       if (q.view === 'today') { where.createdAt = { gte: dayStart }; where.status = { not: 'CANCELLED' }; }
-      else if (q.view === 'pending') { where.createdAt = { lt: dayStart }; where.status = { notIn: ['CANCELLED', 'DELIVERED', 'COMPLETED'] }; }
-      else if (q.view === 'history') { where.createdAt = { lt: dayStart }; where.status = { in: ['DELIVERED', 'COMPLETED'] }; }
+      else if (q.view === 'pending') {
+        // Any order from a previous local day that still has an outstanding balance
+        // belongs here, regardless of whether it was created in the normal or
+        // retroactive form, and regardless of its production/delivery status.
+        where.createdAt = { lt: dayStart };
+        where.paymentStatus = { in: ['PENDING', 'PARTIALLY_PAID'] };
+        where.status = { not: 'CANCELLED' };
+      }
+      else if (q.view === 'history') {
+        where.createdAt = { lt: dayStart };
+        where.status = { in: ['DELIVERED', 'COMPLETED'] };
+        // Keep unpaid/partially paid old orders exclusively in Pendências.
+        where.paymentStatus = { notIn: ['PENDING', 'PARTIALLY_PAID'] };
+      }
       else if (q.view === 'cancelled') { where.status = 'CANCELLED'; }
     }
     const [data, total] = await this.prisma.$transaction([
