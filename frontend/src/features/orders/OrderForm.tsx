@@ -13,7 +13,7 @@ import { CustomerSelector } from './components/CustomerSelector';
 
 type DiscountType = 'VALUE' | 'PERCENT';
 
-const lineGross = (it: OrderItemDraft): number => Number(it.salePrice ?? 0) * (it.quantity || 0);
+const lineGross = (it: OrderItemDraft): number => { const firstPrice = Number(it.salePrice ?? 0); const unitPrice = it.halfAndHalf && it.secondFlavorSalePrice != null ? (firstPrice + Number(it.secondFlavorSalePrice)) / 2 : firstPrice; return unitPrice * (it.quantity || 0); };
 
 export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialStatus = 'PENDING', showSacheOption = true, showHalfAndHalfOption = true }: { onSubmit: (d: Record<string, unknown>) => void; submitting?: boolean; onCancel?: () => void; createdAt?: string; initialStatus?: string; showSacheOption?: boolean; showHalfAndHalfOption?: boolean }) {
   const [customerId, setCustomerId] = useState('');
@@ -49,7 +49,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
     if (orderType === 'DELIVERY' && !unit.trim()) { setError('Informe a unidade (apartamento ou casa).'); return; }
     setError(null);
     onSubmit({
-      customerId, orderType, deliveryFee, notes,
+      customerId, orderType, deliveryFee, notes, calculatedTotal: total,
       ...(orderType === 'DELIVERY' ? { deliveryAddress: { street: 'Condomínio', neighborhood: condominium.trim(), number: unit.trim() } } : {}),
       orderDiscount, orderDiscountType,
       couponCode: couponCode.trim() || undefined,
