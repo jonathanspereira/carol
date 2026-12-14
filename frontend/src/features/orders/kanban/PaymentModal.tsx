@@ -90,6 +90,15 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
     onError: (e) => error(e instanceof Error ? e.message : 'Erro ao registrar pagamento'),
   });
 
+  const confirmPix = useMutation({
+    mutationFn: async (paymentId: string) => await api.post('/payments/' + paymentId + '/confirm-pix', {}),
+    onSuccess: () => {
+      success('Recebimento do Pix confirmado');
+      invalidate();
+    },
+    onError: (e) => error(e instanceof Error ? e.message : 'Erro ao confirmar recebimento do Pix'),
+  });
+
   const setSplit = (index: number, patch: Partial<Split>) => setSplits((items) => items.map((item, i) => i === index ? { ...item, ...patch } : item));
   const quoteInvalid = normalizedCoupon.length > 0 && (!couponQuote || couponQuoteLoading || !!couponQuoteError);
 
@@ -109,7 +118,7 @@ export function PaymentModal({ orderId, open, onClose }: { orderId: string | nul
         {normalizedCoupon && couponQuoteError && <p className="text-xs text-danger">{couponQuoteError instanceof Error ? couponQuoteError.message : 'Cupom inválido'}</p>}
       </div>
 
-      {(order.payments?.length ?? 0) > 0 && <div><p className="mb-1 text-xs font-semibold uppercase text-ink-muted">Pagamentos já registrados</p><ul className="space-y-1 rounded-md border border-line p-2">{order.payments!.map((payment) => <li key={payment.id} className="flex items-center justify-between gap-2"><span>{METHODS.find((method) => method.value === payment.method)?.label ?? payment.method} <span className="text-xs text-ink-muted">· {payment.status === 'PAID' ? 'Confirmado' : payment.status === 'PENDING' ? 'Pendente de confirmação' : payment.status === 'PARTIALLY_REFUNDED' ? 'Parcialmente estornado' : payment.status === 'REFUNDED' ? 'Estornado' : payment.status}</span></span><span>{formatCurrency(Number(payment.amount))}</span></li>)}</ul></div>}
+      {(order.payments?.length ?? 0) > 0 && <div><p className="mb-1 text-xs font-semibold uppercase text-ink-muted">Pagamentos já registrados</p><ul className="space-y-1 rounded-md border border-line p-2">{order.payments!.map((payment) => <li key={payment.id} className="flex flex-wrap items-center justify-between gap-2"><span>{METHODS.find((method) => method.value === payment.method)?.label ?? payment.method} <span className="text-xs text-ink-muted">· {payment.status === 'PAID' ? 'Confirmado' : payment.status === 'PENDING' ? 'Aguardando confirmação' : payment.status === 'PARTIALLY_REFUNDED' ? 'Parcialmente estornado' : payment.status === 'REFUNDED' ? 'Estornado' : payment.status}</span></span><span className="flex items-center gap-2">{formatCurrency(Number(payment.amount))}{payment.method === 'PIX' && payment.status === 'PENDING' && <Button size="sm" onClick={() => confirmPix.mutate(payment.id)} loading={confirmPix.isPending && confirmPix.variables === payment.id} disabled={confirmPix.isPending}>Confirmar recebimento</Button>}</span></li>)}</ul></div>}
 
       <div><p className="mb-1 text-xs font-semibold uppercase text-ink-muted">Produtos do pedido</p><ul className="space-y-1 rounded-md border border-line p-2">{order.items.map((item) => <li key={item.id} className="flex justify-between gap-2"><span>{item.quantity}× {item.name}</span><span>{formatCurrency(item.total)}</span></li>)}</ul></div>
 
