@@ -23,7 +23,7 @@ export class ReportsService {
 
   async summary(companyId: string, q: ReportFilters) {
     const range = await this.range(companyId, q);
-    const orders = await this.prisma.order.findMany({ where: { companyId, createdAt: { gte: range.start, lt: range.end } }, select: { status: true, total: true, subtotal: true, discountTotal: true, additionsTotal: true, deliveryFee: true, customerId: true } });
+    const orders = await this.prisma.order.findMany({ where: { companyId, createdAt: { gte: range.start, lt: range.end } }, select: { status: true, total: true, subtotal: true, discountTotal: true, additionsTotal: true, deliveryFee: true, customerId: true, profit: true, costTotal: true } });
     const active = orders.filter((o) => o.status !== 'CANCELLED');
     const cancelledOrders = orders.filter((o) => o.status === 'CANCELLED').length;
     const completedOrders = orders.filter((o) => o.status === 'COMPLETED').length;
@@ -32,6 +32,17 @@ export class ReportsService {
     const netSales = active.reduce((a, o) => a + n(o.total), 0);
     const orderCount = active.length;
     const averageOrderValue = orderCount ? netSales / orderCount : 0;
+    const finishedInPeriod = active.filter((o) => o.status === 'DELIVERED' || o.status === 'COMPLETED');
+    const periodProfit = finishedInPeriod.reduce((sum, o) => sum + n(o.profit), 0);
+    const periodCost = finishedInPeriod.reduce((sum, o) => sum + n(o.costTotal), 0);
+    const periodRevenue = finishedInPeriod.reduce((sum, o) => sum + n(o.total), 0);
+    const allFinishedOrders = await this.prisma.order.findMany({
+      where: { companyId, status: { in: ['DELIVERED', 'COMPLETED'] } },
+      select: { total: true, profit: true, costTotal: true },
+    });
+    const accumulatedProfit = allFinishedOrders.reduce((sum, o) => sum + n(o.profit), 0);
+    const accumulatedRevenue = allFinishedOrders.reduce((sum, o) => sum + n(o.total), 0);
+    const accumulatedCost = allFinishedOrders.reduce((sum, o) => sum + n(o.costTotal), 0);
     const paymentBreakdown = await this.paymentBreakdown(companyId, range);
     const salesEvolution = await this.salesEvolution(companyId, range, range.fromLocal, range.toLocal);
     return {
@@ -39,6 +50,11 @@ export class ReportsService {
       grossSales: r2(grossSales), totalSales: r2(netSales), discounts: r2(discounts), netSales: r2(netSales),
       totalOrders: orders.length, orderCount, cancelledOrders, completedOrders,
       averageOrderValue: r2(averageOrderValue), averageTicket: r2(averageOrderValue),
+      periodProfit: r2(periodProfit), periodCost: r2(periodCost), periodRevenue: r2(periodRevenue),
+      periodProfitMargin: periodRevenue > 0 ? r2((periodProfit / periodRevenue) * 100) : '0.00',
+      accumulatedProfit: r2(accumulatedProfit), accumulatedRevenue: r2(accumulatedRevenue), accumulatedCost: r2(accumulatedCost),
+      accumulatedProfitMargin: accumulatedRevenue > 0 ? r2((accumulatedProfit / accumulatedRevenue) * 100) : '0.00',
+      accumulatedOrders: allFinishedOrders.length,
       paymentBreakdown, paymentMethods: paymentBreakdown, salesEvolution,
     };
   }
