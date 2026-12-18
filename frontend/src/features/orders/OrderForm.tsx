@@ -49,7 +49,7 @@ export function OrderForm({ onSubmit, submitting, onCancel, createdAt, initialSt
     if (orderType === 'DELIVERY' && !unit.trim()) { setError('Informe a unidade (apartamento ou casa).'); return; }
     setError(null);
     onSubmit({
-      customerId, orderType, deliveryFee, notes, calculatedTotal: total,
+      customerId, orderType, deliveryFee, notes,
       ...(orderType === 'DELIVERY' ? { deliveryAddress: { street: 'Condomínio', neighborhood: condominium.trim(), number: unit.trim() } } : {}),
       orderDiscount, orderDiscountType,
       couponCode: couponCode.trim() || undefined,
