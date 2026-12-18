@@ -23,11 +23,10 @@ export function RetroactiveOrders() {
   const router = useRouter();
 
   const submit = async (data: Record<string, unknown>) => {
-    const { calculatedTotal, ...orderData } = data;
-    const expectedTotal = Number(calculatedTotal ?? 0);
-    const enteredPayment = paymentStatus === 'PARTIAL' ? Number(partialAmount.replace(',', '.')) : expectedTotal;
-    if (paymentStatus !== 'PENDING' && (!Number.isFinite(enteredPayment) || enteredPayment <= 0 || (paymentStatus === 'PARTIAL' && expectedTotal > 0 && enteredPayment >= expectedTotal))) {
-      error('Informe um valor parcial maior que zero e menor que o total do pedido.'); return;
+    const orderData = data;
+    const enteredPayment = paymentStatus === 'PARTIAL' ? Number(partialAmount.replace(',', '.')) : 0;
+    if (paymentStatus === 'PARTIAL' && (!Number.isFinite(enteredPayment) || enteredPayment <= 0)) {
+      error('Informe um valor parcial maior que zero.'); return;
     }
     if (!occurredAt) { error('Informe a data e o horário do pedido.'); return; }
     const orderDate = new Date(occurredAt);
@@ -37,7 +36,7 @@ export function RetroactiveOrders() {
       const order = await api.post<{ id: string; total: string }>('/orders', { ...orderData, createdAt: orderDate.toISOString(), status: 'COMPLETED' });
       if (paymentStatus !== 'PENDING') {
         const paymentAmount = paymentStatus === 'PARTIAL' ? enteredPayment : Number(order.total);
-        if (paymentStatus === 'PARTIAL' && paymentAmount >= Number(order.total)) throw new Error('O valor parcial deve ser menor que o total recalculado do pedido. O pedido foi criado, mas o pagamento não foi lançado.');
+        if (paymentStatus === 'PARTIAL' && paymentAmount >= Number(order.total)) throw new Error('O valor parcial deve ser menor que o total calculado do pedido. O pedido foi criado, mas o pagamento não foi lançado.');
         await api.post('/payments', { orderId: order.id, method, amount: paymentAmount, confirmed: true, reference: paymentStatus === 'PARTIAL' ? 'RETROACTIVE_PARTIAL_PAYMENT' : 'RETROACTIVE_ORDER', occurredAt: orderDate.toISOString() });
       }
       success('Pedido retroativo registrado.');
